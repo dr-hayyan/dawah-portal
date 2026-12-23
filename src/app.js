@@ -194,15 +194,15 @@
     if (needle.length < 2) return [];
     var out = [];
     idx.channels.forEach(function (c) {
-      var s = score(norm(c.name + " " + (c.handle || "")), needle);
+      var s = score(norm(c.name + " " + (c.o || "") + " " + (c.handle || "")), needle);
       if (s) out.push({ type: "channel", s: s + 2, item: c });
     });
     idx.playlists.forEach(function (p) {
-      var s = score(norm(p.t), needle) * 2 + score(norm(p.c || ""), needle);
+      var s = score(norm(p.t + " " + (p.o || "")), needle) * 2 + score(norm(p.c || ""), needle);
       if (s) out.push({ type: "playlist", s: s + 1, item: p });
     });
     idx.videos.forEach(function (v) {
-      var s = score(norm(v.t), needle) * 2 + score(norm(v.c || ""), needle) + score(norm(v.p || ""), needle);
+      var s = score(norm(v.t + " " + (v.o || "")), needle) * 2 + score(norm(v.c || ""), needle) + score(norm(v.p || ""), needle);
       if (s) out.push({ type: "video", s: s, item: v });
     });
     out.sort(function (a, b) { return b.s - a.s; });
@@ -246,7 +246,9 @@
             : (r.item.handle || "") + " · " + LABEL.channel;
           return '<a href="' + hrefFor(r) + '">' +
             '<span class="r-ico">' + ICONS[r.type] + "</span>" +
-            '<span><span class="r-title">' + title + '</span><span class="r-meta">' + meta + "</span></span>" +
+            '<span><span class="r-title">' + title + "</span>" +
+            (r.item.o && r.item.o !== title ? '<span class="alt">' + r.item.o + "</span>" : "") +
+            '<span class="r-meta">' + meta + "</span></span>" +
             '<span class="r-meta">' + LABEL[r.type] + "</span></a>";
         }).join("");
         results.classList.add("open");
@@ -304,7 +306,9 @@
             : (r.item.handle || "");
           return '<a class="row" href="' + hrefFor(r) + '">' +
             '<span class="idx">' + ICONS[r.type] + "</span>" +
-            '<span><span class="r-title">' + title + '</span><span class="r-sub">' + sub + "</span></span>" +
+            '<span><span class="r-title">' + title + "</span>" +
+            (r.item.o && r.item.o !== title ? '<span class="alt">' + r.item.o + "</span>" : "") +
+            '<span class="r-sub">' + sub + "</span></span>" +
             '<span class="r-end">' + LABEL[r.type] + "</span></a>";
         }).join("");
       });
@@ -432,7 +436,7 @@ function esc(s) {
 function rowHtml(it) {
   return '<a class="row reveal in" href="/video/' + it.id + (it.pl ? "/?pl=" + encodeURIComponent(it.pl) : "/") + '" data-video-id="' + it.id + '">' +
     '<span class="idx">' + String(it.n).padStart(2, "0") + "</span>" +
-    '<span><span class="r-title">' + esc(it.t) + '</span><span class="r-sub">' + esc(it.c || "") + (it.y ? " · " + esc(it.y) : "") + "</span></span>" +
+    '<span><span class="r-title">' + esc(it.t) + "</span>" + (it.o && it.o !== it.t ? '<span class="alt">' + esc(it.o) + "</span>" : "") + '<span class="r-sub">' + esc(it.c || "") + (it.y ? " · " + esc(it.y) : "") + "</span></span>" +
     '<span class="r-end">' + esc(it.d || "") + "</span></a>";
 }
 function cardHtml(it) {
@@ -442,7 +446,7 @@ function cardHtml(it) {
   return '<a class="card vcard reveal in" href="/video/' + it.id + '/" data-video-id="' + it.id + '">' +
     '<span class="cover"><span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>' +
     '<span class="dur">' + esc(it.d || "") + "</span></span>" +
-    '<span class="v-body"><span class="v-title">' + esc(it.t) + "</span>" +
+    '<span class="v-body"><span class="v-title">' + esc(it.t) + "</span>" + (it.o && it.o !== it.t ? '<span class="alt">' + esc(it.o) + "</span>" : "") +
     '<span class="v-meta">' + meta + "</span></span></a>";
 }
 document.querySelectorAll(".load-more").forEach(function (btn) {

@@ -7,7 +7,7 @@ export const SITE = {
   tagline: "تعلّم • تدرب • تحاور • بلّغ",
   description:
     "منصة عالمية لتعلُّم الدعوة إلى الإسلام وتأهيل الدعاة — نجمع لك المعرفة والمهارات والموارد الدعوية في مكان واحد؛ لتتعرف كيف تعرّف غير المسلمين بالإسلام، وتحاورهم بالحكمة والعلم والحجة والأخلاق الحسنة.",
-  origin: "https://dawah-portal.pages.dev"
+  origin: "https://dawah-portal-73y.pages.dev"
 };
 
 export function esc(s) {
@@ -205,13 +205,18 @@ export function settingsDialog() {
 }
 
 /* ---------- components ---------- */
+export function alt(original, arabic) {
+  if (!original || original === arabic) return "";
+  return `<span class="alt">${esc(original)}</span>`;
+}
+
 export function coverArt() {
   return `<span class="play">${ICON.play}</span>`;
 }
 
 export function videoCard(v, opts = {}) {
   const meta = [
-    v.channel ? esc(v.channel) : "",
+    v.channel ? esc(v.channelAr || v.channel) : "",
     v.duration ? fmtDur(v.duration) : "",
     v.publishedAt ? fmtDate(v.publishedAt) : ""
   ].filter(Boolean);
@@ -219,6 +224,7 @@ export function videoCard(v, opts = {}) {
   <span class="cover">${coverArt()}<span class="dur">${esc(fmtDur(v.duration))}</span></span>
   <span class="v-body">
     <span class="v-title">${esc(v.title)}</span>
+    ${alt(v.titleAr, v.title)}
     <span class="v-meta">${meta.map((m, i) => (i ? '<span class="sep"></span>' : "") + m).join("")}</span>
   </span>
 </a>`;
@@ -227,8 +233,9 @@ export function videoCard(v, opts = {}) {
 export function playlistCard(p) {
   const kindLabel = p.kind === "channel" ? "من القناة" : "مختارة";
   return `<a class="card pcard reveal" href="/playlist/${p.id}/">
-  <span class="p-top"><span class="p-kind">${kindLabel}</span><span>${esc(p.channel.name)}</span></span>
-  <h3>${esc(p.title)}</h3>
+  <span class="p-top"><span class="p-kind">${kindLabel}</span><span>${esc(p.channelAr || p.channel.name)}</span></span>
+  <h3>${esc(p.titleAr || p.title)}</h3>
+  ${alt(p.title, p.titleAr || p.title)}
   ${p.description ? `<span class="p-desc">${esc(p.description.split("\n")[0])}</span>` : ""}
   <span class="p-foot">
     <span class="chip solid">${ICON.video}${p.videos.length} فيديو</span>
@@ -238,10 +245,10 @@ export function playlistCard(p) {
 }
 
 export function videoRow(v, i, fromId) {
-  const sub = [v.channel, v.publishedAt ? fmtDate(v.publishedAt) : ""].filter(Boolean).join(" · ");
+  const sub = [v.channelAr || v.channel, v.publishedAt ? fmtDate(v.publishedAt) : ""].filter(Boolean).join(" · ");
   return `<a class="row reveal" href="/video/${v.id}/${fromId ? "?pl=" + encodeURIComponent(fromId) : ""}" data-video-id="${v.id}">
   <span class="idx">${String(i + 1).padStart(2, "0")}</span>
-  <span><span class="r-title">${esc(v.title)}</span><span class="r-sub">${esc(sub)}</span></span>
+  <span><span class="r-title">${esc(v.title)}</span>${alt(v.titleAr, v.title)}<span class="r-sub">${esc(sub)}</span></span>
   <span class="r-end">${esc(fmtDur(v.duration))}</span>
 </a>`;
 }

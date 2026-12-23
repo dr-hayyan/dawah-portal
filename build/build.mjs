@@ -12,6 +12,10 @@ import {
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DIST = path.join(ROOT, "dist");
 const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "data/dawah_content.json"), "utf8"));
+const TR = JSON.parse(fs.readFileSync(path.join(ROOT, "data/translations.json"), "utf8"));
+const arVideo = (id, t) => (TR.videos && TR.videos[id]) || t;
+const arPlaylist = (id, t) => (TR.playlists && TR.playlists[id]) || t;
+const arChannel = (n) => (TR.channels && TR.channels[n]) || n;
 
 /* ---------------- normalize ---------------- */
 const videos = new Map();
@@ -99,6 +103,16 @@ for (const ch of raw.channels || []) {
 for (const p of raw.selected_playlists || []) makePlaylist(p, "selected", normChannel(p.source_channel));
 for (const v of raw.selected_standalone_videos || []) addVideo(v, null, normChannel(v.source_channel), { standalone: "selected" });
 
+/* Arabic titles (original kept underneath, smaller) */
+for (const v of videos.values()) {
+  v.titleAr = arVideo(v.id, v.title);
+  v.channelAr = arChannel(v.channel);
+}
+for (const p of playlists) {
+  p.titleAr = arPlaylist(p.id, p.title);
+  p.channelAr = arChannel(p.channel.name);
+}
+
 /* transcripts (optional, timestamps) */
 const trDir = path.join(ROOT, "data/transcripts");
 let transcriptCount = 0;
@@ -157,12 +171,12 @@ fs.mkdirSync(LIST_DIR, { recursive: true });
 
 function rowItem(v, i, fromId) {
   return {
-    id: v.id, n: i + 1, t: v.title, c: v.channel || "",
+    id: v.id, n: i + 1, t: v.title, o: v.titleAr, c: v.channelAr || v.channel || "",
     d: fmtDur(v.duration), y: fmtDate(v.publishedAt), pl: fromId || ""
   };
 }
 function cardItem(v) {
-  return { id: v.id, t: v.title, c: v.channel || "", d: fmtDur(v.duration), y: fmtDate(v.publishedAt) };
+  return { id: v.id, t: v.title, o: v.titleAr, c: v.channelAr || v.channel || "", d: fmtDur(v.duration), y: fmtDate(v.publishedAt) };
 }
 function progressive({ key, kind, items, render, chunk = 40 }) {
   if (items.length <= chunk) return { html: items.map(render).join(""), rest: "" };
@@ -244,8 +258,8 @@ const homeBody = `
       const vids = new Set([...pls.flatMap((x) => x.videos), ...ch.standalone]);
       return `<a class="card tile reveal" href="/channel/${ch.id}/">
         <span class="t-ico">${ICON.channel}</span>
-        <h3>${esc(ch.name)}</h3>
-        <p>${esc(ch.handle)} — ${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد، بإجمالي ${vids.size} فيديو فريد.</p>
+        <h3>${esc(arChannel(ch.name))}</h3>
+        <p>${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد، بإجمالي ${vids.size} فيديو فريد.</p>
         <span class="t-count">${ICON.chevron}فتح القناة</span>
       </a>`;
     }).join("")}
@@ -256,7 +270,7 @@ ${channels.map((ch) => {
   const pls = ch.playlists.map(playlistById).filter(Boolean);
   const featured = pls.slice().sort((a, b) => b.videos.length - a.videos.length).slice(0, 3);
   return `<section class="section">
-  ${sectionHead("من " + ch.name, "صفحة القناة", "/channel/" + ch.id + "/")}
+  ${sectionHead("من " + arChannel(ch.name), "صفحة القناة", "/channel/" + ch.id + "/")}
   <div class="grid playlists">${featured.map(playlistCard).join("")}</div>
 </section>`;
 }).join("")}
@@ -290,8 +304,9 @@ for (const ch of channels) {
   const body = `
 <div class="page-head">
   <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>القنوات</span><span class="sep">/</span><span>${esc(ch.name)}</span></div>
-  <h1>${esc(ch.name)}</h1>
-  <p class="lead">${esc(ch.handle)} · قناة دعوية تعنى بصناعة المحتوى الدعوي وأدوات الداعية وتأهيله.</p>
+  <h1>${esc(arChannel(ch.name))}</h1>
+  ${arChannel(ch.name) !== ch.name ? `<p class="alt" style="font-size:15px">${esc(ch.name)}</p>` : ""}
+  <p class="lead">قناة دعوية تعنى بصناعة المحتوى الدعوي وأدوات الداعية وتأهيله.</p>
   <div class="filters" style="margin:6px 0 0">
     <span class="chip solid">${ICON.layers}${chPlaylists.length} قوائم تشغيل</span>
     <span class="chip">${ICON.video}${chPlaylists.reduce((a, p) => a + p.videos.length, 0)} عنصرًا في القوائم</span>
@@ -319,7 +334,7 @@ ${chStandalone.length ? `<section class="section">
       const n = selected.filter((p) => p.channel.name === name);
       return `<a class="card tile reveal" href="/playlists/?ch=${encodeURIComponent(name)}">
         <span class="t-ico">${ICON.channel}</span>
-        <h3>${esc(name)}</h3>
+        <h3>${esc(arChannel(name))}</h3>
         <p>${n.length} قائمة تشغيل مختارة من هذه القناة.</p>
         <span class="t-count">${ICON.chevron}${n.reduce((a, p) => a + p.videos.length, 0)} فيديو</span>
       </a>`;
@@ -345,7 +360,7 @@ const channelsBody = `
   <div class="grid cards">
     ${channels.map((ch) => `<a class="card tile reveal" href="/channel/${ch.id}/">
       <span class="t-ico">${ICON.channel}</span>
-      <h3>${esc(ch.name)}</h3>
+      <h3>${esc(arChannel(ch.name))}</h3>
       <p>${esc(ch.handle)} — ${ch.stats.playlistItems} عنصرًا في ${ch.stats.playlistCount} قوائم، و${ch.stats.unique} فيديو فريد.</p>
       <span class="t-count">${ICON.chevron}فتح القناة</span>
     </a>`).join("")}
@@ -371,7 +386,7 @@ const playlistsBody = `
   <button class="filter" data-group="all" aria-pressed="true">الكل (${playlists.length})</button>
   <button class="filter" data-group="selected" aria-pressed="false">مختارة (${selected.length})</button>
   <button class="filter" data-group="channel" aria-pressed="false">قوائم القنوات (${channelPlaylists.length})</button>
-  ${channelNames.map((n) => `<button class="filter" data-ch="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join("")}
+  ${channelNames.map((n) => `<button class="filter" data-ch="${esc(n)}" aria-pressed="false">${esc(arChannel(n))}</button>`).join("")}
 </div>
 <div class="grid playlists" id="pl-grid">
   ${playlists.map((p) => `<div class="pl-item" data-group="${p.kind}" data-ch="${esc(p.channel.name)}">${playlistCard(p)}</div>`).join("")}
@@ -418,11 +433,12 @@ for (const p of playlists) {
     <a href="/playlists/">قوائم التشغيل</a><span class="sep">/</span>
     <span>${esc(p.title)}</span>
   </div>
-  <h1>${esc(p.title)}</h1>
+  <h1>${esc(p.titleAr || p.title)}</h1>
+  ${p.titleAr && p.titleAr !== p.title ? `<p class="alt" style="font-size:15px">${esc(p.title)}</p>` : ""}
   <div class="filters" style="margin:4px 0 0">
     <span class="chip solid">${ICON.video}${items.length} فيديو</span>
     <span class="chip">${ICON.clock}${esc(fmtDur(p.totalDuration))}</span>
-    ${p.channel.name ? `<a class="chip" href="${p.channel.id && channels.some((c) => c.id === p.channel.id) ? `/channel/${p.channel.id}/` : "/playlists/"}" >${ICON.channel}${esc(p.channel.name)}</a>` : ""}
+    ${p.channel.name ? `<a class="chip" href="${p.channel.id && channels.some((c) => c.id === p.channel.id) ? `/channel/${p.channel.id}/` : "/playlists/"}" >${ICON.channel}${esc(p.channelAr || p.channel.name)}</a>` : ""}
     ${p.url ? `<a class="chip" href="${esc(p.url)}" target="_blank" rel="noopener">${ICON.external} القائمة على يوتيوب</a>` : ""}
   </div>
   ${p.description ? `<p class="lead" style="margin-top:8px;white-space:pre-line">${esc(p.description)}</p>` : ""}
@@ -553,7 +569,7 @@ for (const v of allVideos) {
     : [];
 
   const metaBits = [
-    v.channel ? esc(v.channel) : "",
+    v.channel ? esc(v.channelAr || v.channel) : "",
     v.duration ? fmtDur(v.duration) : "",
     v.publishedAt ? fmtDate(v.publishedAt) : "",
     v.views != null ? fmtViews(v.views) : ""
@@ -588,6 +604,7 @@ for (const v of allVideos) {
     </div>
     <div class="video-head">
       <h1>${esc(v.title)}</h1>
+      ${v.titleAr && v.titleAr !== v.title ? `<p class="alt" style="font-size:15px">${esc(v.titleAr)}</p>` : ""}
       <div class="video-meta">${metaBits.map((m, i) => (i ? '<span class="sep"></span>' : "") + m).join("")}</div>
       <p class="small muted" id="resume-note" hidden></p>
       <div class="video-actions">
@@ -654,12 +671,13 @@ for (const v of allVideos) {
 /* ---------------- search index ---------------- */
 const searchIndex = {
   generated: new Date().toISOString().slice(0, 10),
-  channels: channels.map((c) => ({ i: c.id, name: c.name, handle: c.handle })),
-  playlists: playlists.map((p) => ({ i: p.id, t: p.title, c: p.channel.name, n: p.videos.length })),
+  channels: channels.map((c) => ({ i: c.id, name: arChannel(c.name), o: c.name, handle: c.handle })),
+  playlists: playlists.map((p) => ({ i: p.id, t: p.titleAr || p.title, o: p.title, c: p.channelAr || p.channel.name, n: p.videos.length })),
   videos: allVideos.map((v) => ({
     i: v.id,
     t: v.title,
-    c: v.channel,
+    o: v.titleAr,
+    c: v.channelAr || v.channel,
     p: v.playlists.map((x) => x.title).join(" · "),
     d: v.duration,
     y: v.publishedAt ? String(v.publishedAt).slice(0, 4) : ""
