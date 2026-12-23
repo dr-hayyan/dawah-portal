@@ -1,0 +1,708 @@
+/* بوابة الدعوة — static build
+   Input : data/dawah_content.json  (the same structure as the supplied inventory file)
+           data/transcripts/<videoId>.json  (optional, timestamps per video)
+   Output: dist/  (ready for GitHub Pages or Cloudflare Pages) */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  SITE, ICON, page, esc, fmtDur, fmtHours, fmtDate, fmtViews, parseDate,
+  videoCard, playlistCard, videoRow, sectionHead, copyAssets
+} from "./lib.mjs";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const DIST = path.join(ROOT, "dist");
+const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "data/dawah_content.json"), "utf8"));
+
+/* ---------------- normalize ---------------- */
+const videos = new Map();
+const playlists = [];
+const channels = [];
+
+const normChannel = (c) => ({
+  name: ((c && c.name) || "").trim(),
+  handle: ((c && c.handle) || "").trim(),
+  id: ((c && c.channel_id) || "").trim(),
+  url: ((c && c.url) || "").trim()
+});
+
+function addVideo(v, playlist, chn, opts = {}) {
+  const id = v.video_id;
+  if (!id) return null;
+  let rec = videos.get(id);
+  if (!rec) {
+    rec = {
+      id,
+      title: (v.title || "").trim(),
+      duration: v.duration_seconds || 0,
+      publishedAt: v.published_at || null,
+      views: typeof v.view_count === "number" ? v.view_count : null,
+      channel: ((v.creator_channel || chn.name) || "").trim(),
+      channelId: ((v.creator_channel_id || chn.id) || "").trim(),
+      description: (v.description || "").trim(),
+      playlists: [],
+      standalone: false,
+      transcript: null
+    };
+    videos.set(id, rec);
+  } else {
+    if (!rec.duration) rec.duration = v.duration_seconds || 0;
+    if (!rec.publishedAt) rec.publishedAt = v.published_at || null;
+    if (rec.views == null && typeof v.view_count === "number") rec.views = v.view_count;
+    if (!rec.channel) rec.channel = ((v.creator_channel || chn.name) || "").trim();
+  }
+  if (opts.standalone) { rec.standalone = true; rec.standaloneKind = opts.standalone; }
+  if (playlist) rec.playlists.push({ id: playlist.id, title: playlist.title, index: playlist.videos.length });
+  return id;
+}
+
+function makePlaylist(p, kind, chn) {
+  const pl = {
+    id: p.playlist_id,
+    title: (p.title || "").trim(),
+    description: (p.description || "").trim(),
+    kind,
+    channel: chn,
+    videos: [],
+    totalDuration: 0,
+    url: p.url || ""
+  };
+  for (const v of p.videos || []) {
+    const id = addVideo(v, pl, chn);
+    if (!id) continue;
+    pl.videos.push(id);
+    pl.totalDuration += videos.get(id).duration || 0;
+  }
+  playlists.push(pl);
+  return pl;
+}
+
+for (const ch of raw.channels || []) {
+  const chn = normChannel(ch);
+  const rec = {
+    ...chn,
+    playlists: [],
+    standalone: [],
+    stats: {
+      playlistCount: ch.playlist_count || (ch.playlists || []).length,
+      uploads: ch.uploaded_video_count || (ch.standalone_videos || []).length,
+      playlistItems: ch.playlist_item_count_total || (ch.playlists || []).reduce((a, p) => a + ((p.videos || []).length), 0),
+      unique: ch.unique_video_count_across_playlists || 0
+    }
+  };
+  for (const p of ch.playlists || []) rec.playlists.push(makePlaylist(p, "channel", chn).id);
+  for (const v of ch.standalone_videos || []) {
+    const id = addVideo(v, null, chn, { standalone: "channel" });
+    if (id) rec.standalone.push(id);
+  }
+  channels.push(rec);
+}
+for (const p of raw.selected_playlists || []) makePlaylist(p, "selected", normChannel(p.source_channel));
+for (const v of raw.selected_standalone_videos || []) addVideo(v, null, normChannel(v.source_channel), { standalone: "selected" });
+
+/* transcripts (optional, timestamps) */
+const trDir = path.join(ROOT, "data/transcripts");
+let transcriptCount = 0;
+if (fs.existsSync(trDir)) {
+  for (const f of fs.readdirSync(trDir)) {
+    if (!f.endsWith(".json")) continue;
+    const id = f.replace(/\.json$/, "");
+    const rec = videos.get(id);
+    if (!rec) continue;
+    try {
+      const t = JSON.parse(fs.readFileSync(path.join(trDir, f), "utf8"));
+      const segs = (t.segments || []).map((s) => ({ t: Math.round(s.t || s.start || 0), text: String(s.text || "").trim() })).filter((s) => s.text);
+      if (segs.length) { rec.transcript = segs; transcriptCount++; }
+    } catch (e) {
+      console.warn("transcript parse failed:", f);
+    }
+  }
+}
+
+const byId = (id) => videos.get(id);
+const playlistById = (id) => playlists.find((p) => p.id === id);
+const allVideos = [...videos.values()];
+const selected = playlists.filter((p) => p.kind === "selected");
+const channelPlaylists = playlists.filter((p) => p.kind === "channel");
+const standalone = allVideos.filter((v) => v.standaloneKind === "selected");
+const channelUploads = allVideos.filter((v) => v.standaloneKind === "channel");
+const totalDuration = allVideos.reduce((a, v) => a + (v.duration || 0), 0);
+
+const byDate = (a, b) => {
+  const da = parseDate(a.publishedAt), db = parseDate(b.publishedAt);
+  if (da && db) return db - da;
+  if (da) return -1;
+  if (db) return 1;
+  return 0;
+};
+const latest = allVideos.slice().sort(byDate).slice(0, 8);
+const LEVEL = { "الأول": 1, "الاول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4, "الخامس": 5, "السادس": 6 };
+const levelOf = (t) => {
+  const m = t.match(/المستوى\s+(\S+)/);
+  return m && LEVEL[m[1]] ? LEVEL[m[1]] : 99;
+};
+const academy = playlists.filter((p) => /المستوى/.test(p.title)).sort((a, b) => levelOf(a.title) - levelOf(b.title));
+
+/* ---------------- write helpers ---------------- */
+function writePage(relPath, html) {
+  const full = path.join(DIST, relPath);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, html);
+}
+
+/* ---------------- progressive lists ----------------
+   Long lists ship the first chunk in HTML and stream the rest from /data/lists/<key>.json
+   so no single page carries hundreds of items at once. */
+const LIST_DIR = path.join(DIST, "data/lists");
+fs.mkdirSync(LIST_DIR, { recursive: true });
+
+function rowItem(v, i, fromId) {
+  return {
+    id: v.id, n: i + 1, t: v.title, c: v.channel || "",
+    d: fmtDur(v.duration), y: fmtDate(v.publishedAt), pl: fromId || ""
+  };
+}
+function cardItem(v) {
+  return { id: v.id, t: v.title, c: v.channel || "", d: fmtDur(v.duration), y: fmtDate(v.publishedAt) };
+}
+function progressive({ key, kind, items, render, chunk = 40 }) {
+  if (items.length <= chunk) return { html: items.map(render).join(""), rest: "" };
+  const head = items.slice(0, chunk);
+  const tail = items.slice(chunk).map((x) => (kind === "row" ? rowItem(x.v, x.i, x.from) : cardItem(x.v)));
+  fs.writeFileSync(path.join(LIST_DIR, key + ".json"), JSON.stringify({ kind, items: tail }));
+  return {
+    html: head.map(render).join(""),
+    rest: `<div class="load-more-wrap"><button class="btn load-more" type="button" data-rest="/data/lists/${key}.json" data-kind="${kind}">عرض المزيد (${tail.length} متبقيًا)</button></div>`
+  };
+}
+
+/* ---------------- home ---------------- */
+const tileData = [
+  { icon: "channel", href: "/channels/", title: "القنوات", desc: "قناة دعوة تك كاملة: قوائمها الست وفيديوهاتها المنفردة في مكان واحد.", count: `${channels.length} قناة · ${channelPlaylists.length} قوائم` },
+  { icon: "layers", href: "/playlists/", title: "قوائم تشغيل مختارة", desc: "دورات ومستويات ومحاضرات مرتبة من قنوات دعوية موثوقة.", count: `${selected.length} قائمة · ${selected.reduce((a, p) => a + p.videos.length, 0)} فيديو` },
+  { icon: "video", href: "/videos/", title: "فيديوهات منفردة", desc: "محاضرات وكلمات مستقلة لا تنتمي إلى قائمة، مختارة لتبدأ منها.", count: `${standalone.length} فيديو` },
+  { icon: "search", href: "/search/", title: "البحث", desc: "ابحث في العناوين وأسماء القنوات والقوائم، وستجد ما تريده فورًا.", count: `${allVideos.length} مادة في الفهرس` }
+];
+
+const homeBody = `
+<section class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">منصة دعوية · تعلّم وتأهيل</span>
+    <h1>بوابة الدعوة<span class="dot">.</span></h1>
+    <p class="hero-desc">${esc(SITE.description)}</p>
+    <div class="tagline"><span>تعلّم</span><span>تدرب</span><span>تحاور</span><span>بلّغ</span></div>
+    <div class="search" data-search-box="home">
+      <label class="search-field" for="q-home">
+        ${ICON.search}
+        <input id="q-home" type="search" placeholder="ابحث عن درس، قائمة، أو قناة…" autocomplete="off" enterkeyhint="search">
+      </label>
+      <div class="results" role="listbox" aria-label="نتائج البحث"></div>
+      <span class="search-hint">اضغط <b>/</b> في أي وقت للانتقال إلى البحث</span>
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>${allVideos.length}</b><span>فيديو في المنصة</span></div>
+  <div class="stat"><b>${playlists.length}</b><span>قائمة تشغيل</span></div>
+  <div class="stat"><b>${fmtHours(totalDuration)}</b><span>ساعة تقريبًا</span></div>
+  <div class="stat"><b>${channels.length + new Set(selected.map((p) => p.channel.name)).size}</b><span>قناة ومصدر</span></div>
+</div>
+
+<section class="section">
+  ${sectionHead("الأقسام")}
+  <div class="grid sections">
+    ${tileData.map((t) => `<a class="card tile reveal" href="${t.href}">
+      <span class="t-ico">${ICON[t.icon]}</span>
+      <h3>${esc(t.title)}</h3>
+      <p>${esc(t.desc)}</p>
+      <span class="t-count">${ICON.chevron}${esc(t.count)}</span>
+    </a>`).join("")}
+  </div>
+</section>
+
+<section class="section" id="continue-section" hidden>
+  ${sectionHead("أكمل من حيث توقفت")}
+  <div class="grid cards" id="continue-list"></div>
+</section>
+
+<section class="section">
+  ${sectionHead("مسار التأهيل — ستة مستويات", "كل القوائم", "/playlists/")}
+  <p class="lead" style="margin:-6px 0 16px;max-width:70ch">دورات مرتبة تبدأ من أساسيات الدعوة وتنتهي بأساليبها وأدلتها؛ ابدأ من المستوى الأول وامضِ بالترتيب.</p>
+  <div class="grid playlists">${academy.map(playlistCard).join("")}</div>
+</section>
+
+<section class="section">
+  ${sectionHead("محاضرات منفردة", "كل الفيديوهات المنفردة", "/videos/")}
+  <div class="grid cards">${standalone.slice(0, 4).map((v) => videoCard(v)).join("")}</div>
+</section>
+
+<section class="section">
+  ${sectionHead("القنوات", "كل القنوات", "/channels/")}
+  <div class="grid cards">
+    ${channels.map((ch) => {
+      const pls = ch.playlists.map(playlistById).filter(Boolean);
+      const vids = new Set([...pls.flatMap((x) => x.videos), ...ch.standalone]);
+      return `<a class="card tile reveal" href="/channel/${ch.id}/">
+        <span class="t-ico">${ICON.channel}</span>
+        <h3>${esc(ch.name)}</h3>
+        <p>${esc(ch.handle)} — ${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد، بإجمالي ${vids.size} فيديو فريد.</p>
+        <span class="t-count">${ICON.chevron}فتح القناة</span>
+      </a>`;
+    }).join("")}
+  </div>
+</section>
+
+${channels.map((ch) => {
+  const pls = ch.playlists.map(playlistById).filter(Boolean);
+  const featured = pls.slice().sort((a, b) => b.videos.length - a.videos.length).slice(0, 3);
+  return `<section class="section">
+  ${sectionHead("من " + ch.name, "صفحة القناة", "/channel/" + ch.id + "/")}
+  <div class="grid playlists">${featured.map(playlistCard).join("")}</div>
+</section>`;
+}).join("")}
+
+<section class="section">
+  ${sectionHead("أحدث الإضافات", "البحث في الكل", "/search/")}
+  <div class="grid cards">${latest.map((v) => videoCard(v)).join("")}</div>
+</section>
+`;
+
+writePage("index.html", page({
+  title: "",
+  description: SITE.description,
+  path: "/",
+  active: "home",
+  body: homeBody
+}));
+
+/* ---------------- channels ---------------- */
+for (const ch of channels) {
+  const chPlaylists = ch.playlists.map(playlistById).filter(Boolean);
+  const chStandalone = ch.standalone.map(byId).filter(Boolean);
+  const chUnique = new Set([...chPlaylists.flatMap((x) => x.videos), ...ch.standalone]).size;
+  const stdList = progressive({
+    key: "ch-" + ch.id + "-std",
+    kind: "card",
+    items: chStandalone.map((v) => ({ v })),
+    render: (x) => videoCard(x.v),
+    chunk: 24
+  });
+  const body = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>القنوات</span><span class="sep">/</span><span>${esc(ch.name)}</span></div>
+  <h1>${esc(ch.name)}</h1>
+  <p class="lead">${esc(ch.handle)} · قناة دعوية تعنى بصناعة المحتوى الدعوي وأدوات الداعية وتأهيله.</p>
+  <div class="filters" style="margin:6px 0 0">
+    <span class="chip solid">${ICON.layers}${chPlaylists.length} قوائم تشغيل</span>
+    <span class="chip">${ICON.video}${chPlaylists.reduce((a, p) => a + p.videos.length, 0)} عنصرًا في القوائم</span>
+    <span class="chip">${ICON.channel}${chUnique} فيديو فريد</span>
+    <span class="chip">${ICON.clock}${chStandalone.length} فيديو منفرد</span>
+    ${ch.url ? `<a class="chip" href="${esc(ch.url)}" target="_blank" rel="noopener">${ICON.external} القناة على يوتيوب</a>` : ""}
+  </div>
+</div>
+
+<section class="section" style="margin-top:8px">
+  ${sectionHead("قوائم التشغيل")}
+  <div class="grid playlists">${chPlaylists.map(playlistCard).join("")}</div>
+</section>
+
+${chStandalone.length ? `<section class="section">
+  ${sectionHead("فيديوهات منفردة من القناة", chStandalone.length + " فيديو")}
+  <div class="grid cards" id="std-grid">${stdList.html}</div>
+  ${stdList.rest}
+</section>` : ""}
+
+<section class="section">
+  ${sectionHead("قنوات أخرى في المنصة")}
+  <div class="grid sections">
+    ${[...new Set(selected.map((p) => p.channel.name))].map((name) => {
+      const n = selected.filter((p) => p.channel.name === name);
+      return `<a class="card tile reveal" href="/playlists/?ch=${encodeURIComponent(name)}">
+        <span class="t-ico">${ICON.channel}</span>
+        <h3>${esc(name)}</h3>
+        <p>${n.length} قائمة تشغيل مختارة من هذه القناة.</p>
+        <span class="t-count">${ICON.chevron}${n.reduce((a, p) => a + p.videos.length, 0)} فيديو</span>
+      </a>`;
+    }).join("")}
+  </div>
+</section>`;
+  writePage(`channel/${ch.id}/index.html`, page({
+    title: ch.name,
+    description: `${ch.name} — قوائم التشغيل والفيديوهات على بوابة الدعوة.`,
+    path: `/channel/${ch.id}/`,
+    active: "channels",
+    body
+  }));
+}
+
+const channelsBody = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>القنوات</span></div>
+  <h1>القنوات</h1>
+  <p class="lead">نبدأ بقناة واحدة كاملة بكل ما فيها، ثم تتسع البوابة لقنوات أخرى بنفس الترتيب والوضوح.</p>
+</div>
+<section class="section" style="margin-top:0">
+  <div class="grid cards">
+    ${channels.map((ch) => `<a class="card tile reveal" href="/channel/${ch.id}/">
+      <span class="t-ico">${ICON.channel}</span>
+      <h3>${esc(ch.name)}</h3>
+      <p>${esc(ch.handle)} — ${ch.stats.playlistItems} عنصرًا في ${ch.stats.playlistCount} قوائم، و${ch.stats.unique} فيديو فريد.</p>
+      <span class="t-count">${ICON.chevron}فتح القناة</span>
+    </a>`).join("")}
+  </div>
+</section>`;
+writePage("channels/index.html", page({
+  title: "القنوات",
+  description: "قنوات المحتوى الدعوي في بوابة الدعوة.",
+  path: "/channels/",
+  active: "channels",
+  body: channelsBody
+}));
+
+/* ---------------- playlists index ---------------- */
+const channelNames = [...new Set(playlists.map((p) => p.channel.name))];
+const playlistsBody = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>قوائم التشغيل</span></div>
+  <h1>قوائم التشغيل</h1>
+  <p class="lead">${playlists.length} قائمة: ${selected.length} قائمة مختارة من قنوات دعوية متخصصة، و${channelPlaylists.length} قائمة من قنوات المنصة. اختر قناة لتصفية القوائم.</p>
+</div>
+<div class="filters" role="group" aria-label="تصفية القوائم">
+  <button class="filter" data-group="all" aria-pressed="true">الكل (${playlists.length})</button>
+  <button class="filter" data-group="selected" aria-pressed="false">مختارة (${selected.length})</button>
+  <button class="filter" data-group="channel" aria-pressed="false">قوائم القنوات (${channelPlaylists.length})</button>
+  ${channelNames.map((n) => `<button class="filter" data-ch="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join("")}
+</div>
+<div class="grid playlists" id="pl-grid">
+  ${playlists.map((p) => `<div class="pl-item" data-group="${p.kind}" data-ch="${esc(p.channel.name)}">${playlistCard(p)}</div>`).join("")}
+</div>
+<script>
+(function(){
+  var items = [].slice.call(document.querySelectorAll('.pl-item'));
+  var btns = [].slice.call(document.querySelectorAll('.filter'));
+  function apply(btn){
+    var g = btn.dataset.group, ch = btn.dataset.ch;
+    btns.forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+    items.forEach(function(it){
+      var ok = g === 'all' ? true : g ? it.dataset.group === g : it.dataset.ch === ch;
+      it.style.display = ok ? '' : 'none';
+    });
+  }
+  btns.forEach(function(b){ b.addEventListener('click', function(){ apply(b); }); });
+  var pre = new URLSearchParams(location.search).get('ch');
+  if (pre) { var m = btns.filter(function(b){ return b.dataset.ch === pre; })[0]; if (m) apply(m); }
+})();
+</script>`;
+writePage("playlists/index.html", page({
+  title: "قوائم التشغيل",
+  description: "قوائم تشغيل دعوية مرتبة: دورات ومستويات ومحاضرات.",
+  path: "/playlists/",
+  active: "playlists",
+  body: playlistsBody
+}));
+
+/* ---------------- playlist pages ---------------- */
+for (const p of playlists) {
+  const items = p.videos.map(byId).filter(Boolean);
+  const plList = progressive({
+    key: "pl-" + p.id,
+    kind: "row",
+    items: items.map((v, i) => ({ v, i, from: p.id })),
+    render: (x) => videoRow(x.v, x.i, p.id),
+    chunk: 40
+  });
+  const body = `
+<div class="page-head">
+  <div class="crumbs">
+    <a href="/">الرئيسية</a><span class="sep">/</span>
+    <a href="/playlists/">قوائم التشغيل</a><span class="sep">/</span>
+    <span>${esc(p.title)}</span>
+  </div>
+  <h1>${esc(p.title)}</h1>
+  <div class="filters" style="margin:4px 0 0">
+    <span class="chip solid">${ICON.video}${items.length} فيديو</span>
+    <span class="chip">${ICON.clock}${esc(fmtDur(p.totalDuration))}</span>
+    ${p.channel.name ? `<a class="chip" href="${p.channel.id && channels.some((c) => c.id === p.channel.id) ? `/channel/${p.channel.id}/` : "/playlists/"}" >${ICON.channel}${esc(p.channel.name)}</a>` : ""}
+    ${p.url ? `<a class="chip" href="${esc(p.url)}" target="_blank" rel="noopener">${ICON.external} القائمة على يوتيوب</a>` : ""}
+  </div>
+  ${p.description ? `<p class="lead" style="margin-top:8px;white-space:pre-line">${esc(p.description)}</p>` : ""}
+</div>
+<section class="section" style="margin-top:6px">
+  <div class="rows">${plList.html}</div>
+  ${plList.rest}
+</section>`;
+  writePage(`playlist/${p.id}/index.html`, page({
+    title: p.title,
+    description: (p.description || `${p.title} — ${items.length} فيديو على بوابة الدعوة.`).slice(0, 180),
+    path: `/playlist/${p.id}/`,
+    active: "playlists",
+    body
+  }));
+}
+
+/* ---------------- standalone videos ---------------- */
+const videosBody = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>فيديوهات منفردة</span></div>
+  <h1>فيديوهات منفردة</h1>
+  <p class="lead">محاضرات وكلمات دعوية مستقلة، لا تنتمي إلى قائمة تشغيل. مختارة لأنها تصلح مدخلًا سريعًا إلى علم الدعوة وأصولها.</p>
+</div>
+<div class="grid cards">${standalone.map((v) => videoCard(v)).join("")}</div>`;
+writePage("videos/index.html", page({
+  title: "فيديوهات منفردة",
+  description: "محاضرات وكلمات دعوية منفردة على بوابة الدعوة.",
+  path: "/videos/",
+  active: "videos",
+  body: videosBody
+}));
+
+/* ---------------- search ---------------- */
+const searchBody = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>البحث</span></div>
+  <h1>البحث</h1>
+  <p class="lead">بحث فوري في عناوين الفيديوهات وأسماء القنوات وقوائم التشغيل.</p>
+</div>
+<div id="search-page">
+  <div class="search" style="max-width:none">
+    <label class="search-field" for="q">
+      ${ICON.search}
+      <input id="q" type="search" placeholder="اكتب كلمة أو اسم شيخ أو قناة…" autocomplete="off" enterkeyhint="search" autofocus>
+    </label>
+  </div>
+  <div class="filters" style="margin-top:18px" role="group" aria-label="نوع النتائج">
+    <button class="filter" data-filter="all" aria-pressed="true">الكل</button>
+    <button class="filter" data-filter="video" aria-pressed="false">فيديوهات</button>
+    <button class="filter" data-filter="playlist" aria-pressed="false">قوائم</button>
+    <button class="filter" data-filter="channel" aria-pressed="false">قنوات</button>
+  </div>
+  <p class="small muted" id="search-count">اكتب كلمتين على الأقل للبحث.</p>
+  <div class="rows" id="search-results" style="margin-top:12px"></div>
+</div>`;
+writePage("search/index.html", page({
+  title: "البحث",
+  description: "ابحث في فيديوهات وقوائم وقنوات بوابة الدعوة.",
+  path: "/search/",
+  active: "search",
+  body: searchBody
+}));
+
+/* ---------------- about ---------------- */
+const aboutBody = `
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>عن المنصة</span></div>
+  <h1>عن المنصة</h1>
+</div>
+<div class="prose">
+  <p>${esc(SITE.description)}</p>
+  <div class="quote">${esc(SITE.tagline)}</div>
+
+  <h2>لماذا بوابة الدعوة؟</h2>
+  <p>الداعية يحتاج معرفة ومهارة وأخلاقًا، ويحتاج معها موارد مرتبة لا موزعة. جمعنا في مكان واحد ما يعلّمك <b>كيف تعرّف غير المسلمين بالإسلام</b>: أصول الدعوة وأساليبها، وصفات الداعية، وأدلة وجود الله، وخصائص الإسلام، ونقد الشبهات، ومهارات التعريف والإقناع، وإدارة العمل الدعوي.</p>
+
+  <h2>ماذا تجد هنا؟</h2>
+  <ul>
+    <li><b>قنوات:</b> قناة دعوة تك كاملة بقوائمها الست وفيديوهاتها.</li>
+    <li><b>قوائم تشغيل مختارة:</b> ${selected.length} قائمة من ${new Set(selected.map((p) => p.channel.name)).size} قنوات، من أكاديمية رسل السلام إلى الحقيبة التدريبية لتأهيل الدعاة.</li>
+    <li><b>فيديوهات منفردة:</b> ${standalone.length} محاضرات مستقلة تصلح مدخلًا سريعًا.</li>
+    <li><b>ملاحظاتك:</b> اكتب ملاحظة عند أي ثانية، وتُحفظ على جهازك مع توقيتها.</li>
+  </ul>
+
+  <h2>كيف تستخدمها؟</h2>
+  <ul>
+    <li>لا يوجد تسجيل دخول. كل شيء يعمل مباشرة.</li>
+    <li>عندما تتوقف في فيديو، يُحفظ موضعك، ويعود المشغّل من نفس الثانية في المرة القادمة.</li>
+    <li>يمكنك تحديد الفيديو كمكتمل، وسيظهر لك في سجل المشاهدة.</li>
+    <li>ملاحظاتك محفوظة في متصفحك أنت فقط، ولا تُرسل إلى أي مكان، وتُمسح من الإعدادات.</li>
+    <li>وضع داكن وفاتح، والصفحة تعمل على الجوال والحاسب.</li>
+  </ul>
+
+  <h2>المحتوى ومصادره</h2>
+  <p>الفيديوهات مضمّنة من يوتيوب، وحقوقها لأصحابها من القنوات والمشايخ. البوابة فهرس ومنصة عرض، وليست مالكًا للمحتوى. بيانات العناوين والمدد وتواريخ النشر مأخوذة من صفحات يوتيوب العامة، وقد تتغير المشاهدات أو تتبدل الروابط بعد وقت الجمع.</p>
+  <p>لا تُعرض في المنصة أي صور نساء ولا رموز أديان أخرى؛ بطاقات الفيديوهات نصية بهوية المنصة.</p>
+
+  <h2>عن البناء</h2>
+  <p>الموقع يُبنى من ملف بيانات واحد، فإضافة قوائم أو قنوات جديدة لا تحتاج تعديل الصفحات. وملف التفريغ لكل فيديو جاهز في البنية ليعمل البحث داخل الكلام بمجرد إضافة التفريغات بتوقيتها.</p>
+</div>`;
+writePage("about/index.html", page({
+  title: "عن المنصة",
+  description: SITE.description,
+  path: "/about/",
+  active: "about",
+  body: aboutBody
+}));
+
+/* ---------------- video pages ---------------- */
+function jsonScript(obj) {
+  return JSON.stringify(obj).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, "");
+}
+
+for (const v of allVideos) {
+  const lists = v.playlists.map((pl) => {
+    const P = playlistById(pl.id);
+    if (!P) return null;
+    const idx = P.videos.indexOf(v.id);
+    const next = P.videos[idx + 1] ? byId(P.videos[idx + 1]) : null;
+    const prev = P.videos[idx - 1] ? byId(P.videos[idx - 1]) : null;
+    return { id: P.id, title: P.title, index: idx + 1, total: P.videos.length, next, prev, description: P.description, channel: P.channel.name };
+  }).filter(Boolean);
+
+  const primary = lists[0] || null;
+  const related = primary
+    ? primary ? playlistById(primary.id).videos.filter((id) => id !== v.id).slice(0, 5).map(byId).filter(Boolean) : []
+    : [];
+
+  const metaBits = [
+    v.channel ? esc(v.channel) : "",
+    v.duration ? fmtDur(v.duration) : "",
+    v.publishedAt ? fmtDate(v.publishedAt) : "",
+    v.views != null ? fmtViews(v.views) : ""
+  ].filter(Boolean);
+
+  const descText = v.description
+    ? v.description
+    : [
+        `هذا ${primary ? `أحد دروس قائمة «${primary.title}»` : "فيديو منفرد"}${v.channel ? ` من ${v.channel}` : ""}.`,
+        v.duration ? `المدة ${fmtDur(v.duration)}.` : "",
+        v.publishedAt ? `نُشر في ${fmtDate(v.publishedAt)}.` : "",
+        primary && primary.description ? `\n\nعن القائمة: ${primary.description}` : ""
+      ].filter(Boolean).join(" ").trim();
+
+  const body = `
+<div class="page-head" style="margin-bottom:14px">
+  <div class="crumbs">
+    <a href="/">الرئيسية</a><span class="sep">/</span>
+    ${primary ? `<a href="/playlist/${primary.id}/">${esc(primary.title)}</a><span class="sep">/</span>` : `<a href="/videos/">فيديوهات منفردة</a><span class="sep">/</span>`}
+    <span>${esc(v.title.slice(0, 60))}</span>
+  </div>
+</div>
+<div class="video-layout">
+  <div>
+    <div class="player-wrap">
+      <div id="player-slot"></div>
+      <div class="player-placeholder" id="player-placeholder">
+        <button class="btn primary" id="big-play" type="button">${ICON.play} تشغيل الفيديو</button>
+        <span class="small">${esc(v.title.slice(0, 70))}</span>
+        <span class="small muted">المدة ${esc(fmtDur(v.duration))} · يُحمَّل مشغّل يوتيوب عند الضغط فقط</span>
+      </div>
+    </div>
+    <div class="video-head">
+      <h1>${esc(v.title)}</h1>
+      <div class="video-meta">${metaBits.map((m, i) => (i ? '<span class="sep"></span>' : "") + m).join("")}</div>
+      <p class="small muted" id="resume-note" hidden></p>
+      <div class="video-actions">
+        <button class="btn" id="watch-toggle" type="button" aria-pressed="false">${ICON.check}<span>تحديد كمكتمل</span></button>
+        <button class="btn" id="copy-link" type="button">${ICON.copy} نسخ الرابط</button>
+        <a class="btn" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">${ICON.external} مشاهدة على يوتيوب</a>
+        <a class="btn" href="#notes">${ICON.note} ملاحظاتي</a>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <h2>عن هذا الفيديو</h2>
+      <p class="desc">${esc(descText)}</p>
+    </div>
+  </div>
+  <aside>
+    <div class="panel" id="notes">
+      <h2>ملاحظاتي</h2>
+      <div class="note-form">
+        <textarea id="note-text" placeholder="اكتب ملاحظة عند هذا التوقيت…"></textarea>
+        <div class="nf-foot">
+          <button class="btn primary" id="note-add" type="button">${ICON.note} إضافة الملاحظة</button>
+          <span class="stamp">التوقيت: <span id="note-stamp">0:00</span></span>
+        </div>
+      </div>
+      <div class="notes" id="notes-list"></div>
+    </div>
+    ${lists.length ? `<div class="panel">
+      <h2>ضمن القوائم</h2>
+      <div class="aside-card">
+        ${lists.map((l) => `<a class="mini" href="/playlist/${l.id}/">
+          <span class="m-cover">${ICON.layers}</span>
+          <span><span class="m-title">${esc(l.title)}</span><span class="m-sub">الفيديو ${l.index} من ${l.total}${l.channel ? " · " + esc(l.channel) : ""}</span></span>
+        </a>`).join("")}
+      </div>
+      ${primary && primary.next ? `<a class="btn" style="margin-top:12px;width:100%;justify-content:center" href="/video/${primary.next.id}/?pl=${primary.id}">التالي في القائمة: ${esc(primary.next.title.slice(0, 42))}${ICON.chevron}</a>` : ""}
+    </div>` : ""}
+    ${related.length ? `<div class="panel">
+      <h2>من نفس القائمة</h2>
+      <div class="aside-card">
+        ${related.map((r) => `<a class="mini" href="/video/${r.id}/">
+          <span class="m-cover">${ICON.play}</span>
+          <span><span class="m-title">${esc(r.title)}</span><span class="m-sub">${esc(fmtDur(r.duration))}${r.channel ? " · " + esc(r.channel) : ""}</span></span>
+        </a>`).join("")}
+      </div>
+    </div>` : ""}
+    ${v.transcript && v.transcript.length ? `<div class="panel">
+      <h2>التفريغ</h2>
+      <div class="transcript" id="transcript-list"></div>
+    </div>` : ""}
+  </aside>
+</div>`;
+
+  writePage(`video/${v.id}/index.html`, page({
+    title: v.title.slice(0, 70),
+    description: descText.slice(0, 180),
+    path: `/video/${v.id}/`,
+    active: primary ? "playlists" : "videos",
+    body,
+    scripts: `<script>window.VIDEO=${jsonScript({ id: v.id, title: v.title, channel: v.channel, duration: v.duration, transcript: v.transcript || null })};</script>
+<script src="/assets/video.js" defer></script>`
+  }));
+}
+
+/* ---------------- search index ---------------- */
+const searchIndex = {
+  generated: new Date().toISOString().slice(0, 10),
+  channels: channels.map((c) => ({ i: c.id, name: c.name, handle: c.handle })),
+  playlists: playlists.map((p) => ({ i: p.id, t: p.title, c: p.channel.name, n: p.videos.length })),
+  videos: allVideos.map((v) => ({
+    i: v.id,
+    t: v.title,
+    c: v.channel,
+    p: v.playlists.map((x) => x.title).join(" · "),
+    d: v.duration,
+    y: v.publishedAt ? String(v.publishedAt).slice(0, 4) : ""
+  })),
+  transcripts: transcriptCount
+};
+fs.mkdirSync(path.join(DIST, "data"), { recursive: true });
+fs.writeFileSync(path.join(DIST, "data/search-index.json"), JSON.stringify(searchIndex));
+fs.writeFileSync(path.join(DIST, "data/transcripts-index.json"), JSON.stringify({
+  generated: searchIndex.generated,
+  note: "يُبنى تلقائيًا من data/transcripts/*.json — اتركه فارغًا حتى تتوفر التفريغات",
+  segments: []
+}));
+
+/* ---------------- 404, robots, sitemap ---------------- */
+writePage("404.html", page({
+  title: "الصفحة غير موجودة",
+  description: "الصفحة غير موجودة.",
+  path: "/404.html",
+  active: "",
+  body: `<div class="page-head"><h1>الصفحة غير موجودة</h1><p class="lead">الرابط الذي طلبته غير متاح. جرّب البحث أو عد إلى الرئيسية.</p>
+  <div class="video-actions"><a class="btn primary" href="/">الرئيسية</a><a class="btn" href="/search/">البحث</a></div></div>`
+}));
+
+fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE.origin}/sitemap.xml\n`);
+
+const urls = ["/", "/channels/", "/playlists/", "/videos/", "/search/", "/about/"]
+  .concat(channels.map((c) => `/channel/${c.id}/`))
+  .concat(playlists.map((p) => `/playlist/${p.id}/`))
+  .concat(allVideos.map((v) => `/video/${v.id}/`));
+fs.writeFileSync(path.join(DIST, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE.origin}${u}</loc></url>`).join("\n")}\n</urlset>\n`);
+
+/* ---------------- assets ---------------- */
+copyAssets(ROOT);
+
+/* ---------------- report ---------------- */
+const dupes = playlists.reduce((a, p) => a + p.videos.length, 0);
+console.log(`✓ built ${DIST}`);
+console.log(`  playlists      : ${playlists.length} (channel ${channelPlaylists.length} / selected ${selected.length})`);
+console.log(`  videos unique  : ${allVideos.length}`);
+console.log(`  playlist items : ${dupes}`);
+console.log(`  standalone     : ${standalone.length}`);
+console.log(`  transcripts    : ${transcriptCount}`);
+console.log(`  total duration : ${fmtHours(totalDuration)} h`);
+console.log(`  pages          : ${3 + channels.length + playlists.length + allVideos.length}`);
