@@ -193,9 +193,10 @@ fs.mkdirSync(LIST_DIR, { recursive: true });
 /* channel banner = first video's thumbnail (never a hidden one) */
 function channelCover(ch) {
   const pls = ch.playlists.map(playlistById).filter(Boolean);
-  const cand = (ch.standalone && ch.standalone[0]) || (pls[0] && pls[0].videos[0]);
-  if (!cand || isHiddenThumb(cand.id)) return `<span class="cover t-cover">${ICON.channel}</span>`;
-  return `<span class="cover has-thumb t-cover"><img class="thumb-img" data-vid="${esc(cand.id)}" src="https://i.ytimg.com/vi/${esc(cand.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`;
+  const raw = (ch.standalone && ch.standalone[0]) || (pls[0] && pls[0].videos[0]);
+  const cand = typeof raw === "string" ? raw : (raw && raw.id) || "";
+  if (!cand || isHiddenThumb(cand)) return `<span class="cover t-cover">${ICON.channel}</span>`;
+  return `<span class="cover has-thumb t-cover"><img class="thumb-img" data-vid="${esc(cand)}" src="https://i.ytimg.com/vi/${esc(cand)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`;
 }
 
 function rowItem(v, i, fromId) {
@@ -520,12 +521,7 @@ const searchBody = `
       <input id="q" type="search" placeholder="اكتب كلمة أو اسم شيخ أو قناة…" autocomplete="off" enterkeyhint="search" autofocus>
     </label>
   </div>
-  <div class="filters" style="margin-top:18px" role="group" aria-label="نوع النتائج">
-    <button class="filter" data-filter="all" aria-pressed="true">الكل</button>
-    <button class="filter" data-filter="video" aria-pressed="false">فيديوهات</button>
-    <button class="filter" data-filter="playlist" aria-pressed="false">قوائم</button>
-    <button class="filter" data-filter="channel" aria-pressed="false">قنوات</button>
-  </div>
+  <div id="search-filters" class="filters-wrap"></div>
   <p class="small muted" id="search-count">اكتب كلمتين على الأقل للبحث.</p>
   <div class="rows" id="search-results" style="margin-top:12px"></div>
   <section class="section" style="margin-top:32px">

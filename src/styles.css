@@ -523,6 +523,33 @@ html[data-theme="light"] .cover.has-thumb { background: linear-gradient(150deg, 
 }
 .filter:hover { color: var(--text); border-color: var(--line-strong); }
 .filter[aria-pressed="true"] { background: var(--brand); color: #eaf7f4; border-color: transparent; }
+.filter .f-n { font-weight: 400; opacity: .7; font-size: 12px; font-variant-numeric: tabular-nums; }
+.filter[aria-pressed="true"] .f-n { opacity: .85; }
+
+/* search filters: selects row */
+.filters-wrap { margin: 18px 0 4px; }
+.filter-selects { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.sel {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 12px; font-size: 12.5px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--muted); min-width: 0;
+}
+.sel > span { white-space: nowrap; color: var(--muted-2); }
+.sel select {
+  font: inherit; color: var(--text-strong); background: transparent;
+  border: 0; outline: none; max-width: 190px; padding-inline-end: 4px;
+  text-overflow: ellipsis;
+}
+.sel select option { background: var(--surface-2); color: var(--text-strong); }
+.sel:focus-within { border-color: var(--brand-3); }
+.filter-foot { margin-bottom: 10px; }
+.filter-foot .btn { padding: 6px 12px; font-size: 12.5px; border-radius: 9px; }
+@media (max-width: 720px) {
+  .filter-selects { gap: 8px; }
+  .sel { flex: 1 1 44%; justify-content: space-between; }
+  .sel select { max-width: 120px; }
+}
 
 /* ---------- video page ---------- */
 .video-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }

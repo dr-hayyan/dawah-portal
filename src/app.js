@@ -349,7 +349,7 @@
           return;
         }
         results.innerHTML = found.map(function (r) {
-          var title = r.type === "channel" ? r.item.name : r.item.t;
+          var title = (r.type === "channel" ? r.item.name : r.item.t) || "بلا عنوان";
           var meta = r.type === "video" ? (r.item.c || "") + " · " + LABEL.video
             : r.type === "playlist" ? (r.item.c || "") + " · " + r.item.n + " فيديو"
             : (r.item.handle || "") + " · " + LABEL.channel;
@@ -390,40 +390,187 @@
   var searchPage = document.getElementById("search-page");
   if (searchPage) {
     var params = new URLSearchParams(window.location.search);
-    var q0 = params.get("q") || "";
     var input = document.getElementById("q");
     var out = document.getElementById("search-results");
     var count = document.getElementById("search-count");
-    var filter = "all";
-    if (input && q0) input.value = q0;
+    var bar = document.getElementById("search-filters");
+    var state = {
+      type: params.get("type") || "all",
+      channel: params.get("ch") || "",
+      playlist: params.get("pl") || "",
+      dur: params.get("dur") || "",
+      year: params.get("y") || "",
+      sort: params.get("sort") || "rel"
+    };
+    if (input && params.get("q")) input.value = params.get("q");
+
+    var DUR = [
+      { k: "", label: "أي مدة" },
+      { k: "s", label: "أقل من ٥ د", test: function (d) { return d > 0 && d < 300; } },
+      { k: "m", label: "٥ – ٢٠ د", test: function (d) { return d >= 300 && d < 1200; } },
+      { k: "l", label: "٢٠ – ٦٠ د", test: function (d) { return d >= 1200 && d < 3600; } },
+      { k: "xl", label: "أكثر من ساعة", test: function (d) { return d >= 3600; } }
+    ];
+    var SORTS = [
+      { k: "rel", label: "الأكثر صلة" }, { k: "new", label: "الأحدث" },
+      { k: "old", label: "الأقدم" }, { k: "short", label: "الأقصر" }, { k: "long", label: "الأطول" }
+    ];
+    var TYPES = [{ k: "all", label: "الكل" }, { k: "video", label: "فيديوهات" }, { k: "playlist", label: "قوائم" }, { k: "channel", label: "قنوات" }];
+
+    function chanOf(r) {
+      if (r.type === "channel") return r.item.name || "";
+      return r.item.c || "";
+    }
+    function inPlaylist(r, name) {
+      if (r.type !== "video" || !name) return r.type === "video";
+      return (" · " + (r.item.p || "") + " · ").indexOf(" · " + name + " ·") !== -1;
+    }
+    function pass(r, skip) {
+      if (skip !== "type" && state.type !== "all" && r.type !== state.type) return false;
+      if (skip !== "channel" && state.channel && chanOf(r) !== state.channel) return false;
+      if (skip !== "playlist" && state.playlist && !inPlaylist(r, state.playlist)) return false;
+      if (skip !== "dur" && state.dur) {
+        var b = DUR.filter(function (x) { return x.k === state.dur; })[0];
+        if (!b || r.type !== "video" || !b.test(r.item.d || 0)) return false;
+      }
+      if (skip !== "year" && state.year && (r.type !== "video" || String(r.item.y || "") !== state.year)) return false;
+      return true;
+    }
+    function sortList(list) {
+      var k = state.sort;
+      if (k === "rel") return list;
+      var copy = list.slice();
+      copy.sort(function (a, b) {
+        var av, bv;
+        if (k === "new" || k === "old") {
+          av = a.type === "video" ? parseInt(a.item.y || 0, 10) : 0;
+          bv = b.type === "video" ? parseInt(b.item.y || 0, 10) : 0;
+          return k === "new" ? bv - av : av - bv;
+        }
+        av = a.type === "video" ? (a.item.d || 0) : -1;
+        bv = b.type === "video" ? (b.item.d || 0) : -1;
+        return k === "short" ? av - bv : bv - av;
+      });
+      return copy;
+    }
+
+    function buildBar(base) {
+      if (!bar) return;
+      var tCount = {}, cCount = {}, pCount = {}, dCount = {}, yCount = {};
+      TYPES.forEach(function (t) { tCount[t.k] = 0; });
+      DUR.forEach(function (d) { dCount[d.k] = 0; });
+      base.forEach(function (r) {
+        tCount[r.type] = (tCount[r.type] || 0) + 1;
+        if (pass(r, "type")) tCount.all = (tCount.all || 0) + 1;
+        if (pass(r, "channel")) { var c = chanOf(r); if (c) cCount[c] = (cCount[c] || 0) + 1; }
+        if (pass(r, "playlist") && r.type === "video") {
+          (r.item.p || "").split(" · ").forEach(function (n) {
+            if (n) pCount[n] = (pCount[n] || 0) + 1;
+          });
+        }
+        if (pass(r, "dur") && r.type === "video") {
+          DUR.forEach(function (d) { if (d.k && d.test(r.item.d || 0)) dCount[d.k]++; });
+        }
+        if (pass(r, "year") && r.type === "video" && r.item.y) yCount[r.item.y] = (yCount[r.item.y] || 0) + 1;
+      });
+
+      var typeHtml = TYPES.map(function (t) {
+        return '<button class="filter" type="button" data-type="' + t.k + '" aria-pressed="' + (state.type === t.k) + '">' +
+          t.label + ' <b class="f-n">' + (tCount[t.k] || 0) + "</b></button>";
+      }).join("");
+
+      function sel(key, label, opts, cur, allLabel) {
+        var html = opts.map(function (o) {
+          var v = o.v, n = o.n, t = o.label;
+          return '<option value="' + escHtml(v) + '"' + (v === cur ? " selected" : "") + ">" + escHtml(t) + " (" + n + ")</option>";
+        }).join("");
+        return '<label class="sel"><span>' + escHtml(label) + "</span>" +
+          '<select data-f="' + key + '"><option value="">' + escHtml(allLabel) + "</option>" + html + "</select></label>";
+      }
+      var chans = Object.keys(cCount).sort(function (a, b) { return cCount[b] - cCount[a]; })
+        .map(function (c) { return { v: c, n: cCount[c], label: c }; });
+      var plays = Object.keys(pCount).sort(function (a, b) { return pCount[b] - pCount[a]; }).slice(0, 60)
+        .map(function (c) { return { v: c, n: pCount[c], label: c }; });
+      var years = Object.keys(yCount).sort(function (a, b) { return b.localeCompare(a); })
+        .map(function (y) { return { v: y, n: yCount[y], label: y }; });
+      var durs = DUR.filter(function (d) { return d.k; }).map(function (d) { return { v: d.k, n: dCount[d.k] || 0, label: d.label }; });
+
+      bar.innerHTML = '<div class="filters" role="group" aria-label="نوع النتائج">' + typeHtml + "</div>" +
+        '<div class="filter-selects">' +
+        sel("channel", "القناة", chans, state.channel, "كل القنوات") +
+        sel("playlist", "القائمة", plays, state.playlist, "كل القوائم") +
+        sel("dur", "المدة", durs, state.dur, "أي مدة") +
+        sel("year", "السنة", years, state.year, "كل السنوات") +
+        sel("sort", "الترتيب", SORTS.map(function (s) { return { v: s.k, n: "", label: s.label }; }), state.sort, "الأكثر صلة") +
+        "</div>" +
+        '<div class="filter-foot"><button type="button" class="btn ghost" data-clear-filters>مسح الفلاتر</button></div>';
+
+      bar.querySelectorAll("[data-type]").forEach(function (b) {
+        b.addEventListener("click", function () { state.type = b.getAttribute("data-type"); render(); });
+      });
+      bar.querySelectorAll("[data-f]").forEach(function (selEl) {
+        selEl.addEventListener("change", function () { state[selEl.getAttribute("data-f")] = selEl.value; render(); });
+      });
+      var clr = bar.querySelector("[data-clear-filters]");
+      if (clr) clr.addEventListener("click", function () {
+        state = { type: "all", channel: "", playlist: "", dur: "", year: "", sort: "rel" };
+        render();
+      });
+    }
+
+    function syncUrl(q) {
+      var p = new URLSearchParams();
+      if (q) p.set("q", q);
+      if (state.type !== "all") p.set("type", state.type);
+      if (state.channel) p.set("ch", state.channel);
+      if (state.playlist) p.set("pl", state.playlist);
+      if (state.dur) p.set("dur", state.dur);
+      if (state.year) p.set("y", state.year);
+      if (state.sort !== "rel") p.set("sort", state.sort);
+      var qs = p.toString();
+      try { history.replaceState(null, "", "/search/" + (qs ? "?" + qs : "")); } catch (e) {}
+    }
 
     function render() {
       var q = input.value;
       loadIndex().then(function (idx) {
-        var found = DP.search(idx, q, 200);
-        if (filter !== "all") found = found.filter(function (r) { return r.type === filter; });
         if (norm(q).trim().length < 2) {
           count.textContent = "اكتب كلمتين على الأقل للبحث في العناوين وأسماء القنوات والقوائم.";
           out.innerHTML = "";
+          if (bar) bar.innerHTML = "";
           return;
         }
-        count.textContent = found.length ? found.length + " نتيجة" : "لا نتائج مطابقة.";
-        out.innerHTML = found.map(function (r) {
-          var title = r.type === "channel" ? r.item.name : r.item.t;
-          var sub = r.type === "video" ? (r.item.c || "") + " · " + (r.item.p || "")
-            : r.type === "playlist" ? (r.item.c || "") + " · " + r.item.n + " فيديو"
-            : (r.item.handle || "");
+        var base = DP.search(idx, q, 0);
+        buildBar(base);
+        var list = sortList(base.filter(function (r) { return pass(r, null); }));
+        var shown = list.slice(0, 200);
+        count.textContent = list.length
+          ? (list.length > shown.length ? "أول " + shown.length + " نتيجة من " + list.length : list.length + " نتيجة")
+          : "لا نتائج مطابقة.";
+        out.innerHTML = shown.map(function (r) {
+          var title = (r.type === "channel" ? r.item.name : r.item.t) || "بلا عنوان";
+          var bits = [];
+          if (r.type === "video") {
+            if (r.item.c) bits.push(r.item.c);
+            if (r.item.d) bits.push(DP.fmt(r.item.d));
+            if (r.item.y) bits.push(r.item.y);
+          } else if (r.type === "playlist") {
+            if (r.item.c) bits.push(r.item.c);
+            bits.push(r.item.n + " فيديو");
+          } else if (r.item.handle) bits.push(r.item.handle);
           var lead = (r.type === "video" && !r.item.h)
             ? '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(r.item.i) + '" src="https://i.ytimg.com/vi/' + escHtml(r.item.i) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>'
             : '<span class="idx">' + ICONS[r.type] + "</span>";
           return '<a class="row" href="' + hrefFor(r) + '">' + lead +
-            '<span class="r-main"><span class="r-title">' + title + "</span>" +
-            (r.item.o && r.item.o !== title ? '<span class="alt">' + r.item.o + "</span>" : "") +
-            '<span class="r-sub">' + sub + "</span></span>" +
+            '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
+            (r.item.o && r.item.o !== title ? '<span class="alt">' + escHtml(r.item.o) + "</span>" : "") +
+            '<span class="r-sub">' + escHtml(bits.join(" · ")) + "</span></span>" +
             '<span class="r-end">' + LABEL[r.type] + "</span></a>";
         }).join("");
+        syncUrl(q);
       });
     }
+
     var tOut = document.getElementById("transcript-results");
     var tCount = document.getElementById("transcript-count");
     var tTimer;
@@ -464,11 +611,6 @@
         }
       });
     }
-    function escHtml(s) {
-      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-      });
-    }
     if (input) {
       input.addEventListener("input", function () {
         render();
@@ -478,15 +620,6 @@
       render();
       if (input.value) setTimeout(renderTranscripts, 200);
     }
-    document.querySelectorAll("[data-filter]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        filter = b.getAttribute("data-filter");
-        document.querySelectorAll("[data-filter]").forEach(function (x) {
-          x.setAttribute("aria-pressed", x === b ? "true" : "false");
-        });
-        render();
-      });
-    });
   }
 
   /* ---------- continue watching (home) ---------- */

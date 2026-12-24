@@ -261,9 +261,10 @@ export function videoCard(v, opts = {}) {
 
 export function playlistCard(p) {
   const kindLabel = p.kind === "channel" ? "من القناة" : "مختارة";
-  const first = p.videos && p.videos[0];
-  const cover = first && !HIDDEN_THUMBS.has(first.id)
-    ? `<span class="cover has-thumb p-cover"><img class="thumb-img" data-vid="${esc(first.id)}" src="https://i.ytimg.com/vi/${esc(first.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`
+  const rawFirst = p.videos && p.videos[0];
+  const firstId = typeof rawFirst === "string" ? rawFirst : (rawFirst && rawFirst.id) || "";
+  const cover = firstId && !HIDDEN_THUMBS.has(firstId)
+    ? `<span class="cover has-thumb p-cover"><img class="thumb-img" data-vid="${esc(firstId)}" src="https://i.ytimg.com/vi/${esc(firstId)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`
     : `<span class="cover p-cover">${ICON.play}<span class="dur">${p.videos.length} فيديو</span></span>`;
   return `<a class="card pcard reveal" href="/playlist/${p.id}/">
   ${cover}
