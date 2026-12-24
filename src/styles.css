@@ -103,12 +103,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 
 .skip {
-  position: absolute; inset-inline-start: -999px; top: 8px; z-index: 200;
+  position: absolute; inset-inline-start: 8px; top: -60px; z-index: 200;
   background: var(--surface-2); color: var(--text); padding: 10px 16px; border-radius: var(--radius-s);
 }
-.skip:focus { inset-inline-start: 8px; }
+.skip:focus { top: 8px; }
 
 /* ---------- shell ---------- */
+html, body { max-width: 100%; overflow-x: clip; }
 .shell { min-height: 100vh; padding-bottom: 96px; }
 
 .topbar {
@@ -826,4 +827,22 @@ dialog.sheet::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
   .audio-bar { gap: 10px; padding: 10px 12px; }
   .audio-bar .ab-time { font-size: 12px; }
   .audio-bar #ab-exit { width: 100%; justify-content: center; }
+}
+
+/* mobile tap targets: nothing smaller than ~36px to tap */
+@media (max-width: 640px) {
+  .crumbs { gap: 6px; font-size: 12.5px; }
+  .crumbs a { display: inline-flex; align-items: center; min-height: 34px; padding: 0 2px; }
+  .mark-btn.inline { width: 36px; height: 36px; }
+  .mark-btn.inline svg { width: 17px; height: 17px; }
+  .footer nav a { display: inline-flex; align-items: center; min-height: 34px; }
+}
+
+/* keep filter controls inside their track on the narrowest phones */
+.filter-selects select, .filter-selects .sel { min-width: 0; max-width: 100%; }
+.filter-selects { min-width: 0; }
+@media (max-width: 360px) {
+  .filter-selects { grid-template-columns: 1fr !important; }
+  .filters { gap: 6px; }
+  .filters .filter { font-size: 12.5px; padding: 7px 10px; }
 }
