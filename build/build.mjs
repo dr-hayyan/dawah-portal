@@ -779,6 +779,6 @@ console.log(`  playlists      : ${playlists.length} (channel ${channelPlaylists.
 console.log(`  videos unique  : ${allVideos.length}`);
 console.log(`  playlist items : ${dupes}`);
 console.log(`  standalone     : ${standalone.length}`);
-console.log(`  transcripts    : ${transcriptCount}`);
+console.log(`  transcripts    : ${transcriptCount} / ${allVideos.length} (${((transcriptCount / allVideos.length) * 100).toFixed(1)}%)`);
 console.log(`  total duration : ${fmtHours(totalDuration)} h`);
 console.log(`  pages          : ${3 + channels.length + playlists.length + allVideos.length}`);
