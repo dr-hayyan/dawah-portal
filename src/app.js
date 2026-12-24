@@ -262,12 +262,15 @@
     });
     (idx.playlists || []).forEach(function (p) {
       var m = fieldMatch((p.t || "") + " " + (p.o || ""), toks);
+      if (toks.length > 1 && m.r < 1 && !m.phrase) return;
       var ch = fieldMatch(p.c || "", toks);
       var s = 130 * m.r + 45 * m.phrase + (m.pos === 0 ? 14 : 0) + 12 * ch.r;
       if (s) out.push({ type: "playlist", s: s, item: p });
     });
+    var strict = toks.length > 1;
     (idx.videos || []).forEach(function (v) {
       var m = fieldMatch((v.t || "") + " " + (v.o || ""), toks);
+      if (strict && m.r < 1 && !m.phrase) return;
       var ch = fieldMatch(v.c || "", toks);
       var pl = fieldMatch(v.p || "", toks);
       var s = 140 * m.r + 50 * m.phrase + (m.pos === 0 ? 16 : 0) + 14 * ch.r + 8 * pl.r;
@@ -622,9 +625,12 @@
         titled.push(r);
       });
       /* a phrase that was said in a video is the most precise match: show it first */
-      var said = speechList().filter(function (sp) { return !seen[sp.id]; })
+      var said = speechList()
         .sort(function (x, y) { return y.n - x.n || x.t - y.t; })
         .map(function (sp) { return { type: "video", s: 0, item: sp.item, speech: sp }; });
+      var saidIds = {};
+      said.forEach(function (r) { saidIds[r.item.i] = 1; });
+      titled = titled.filter(function (r) { return !(r.type === "video" && saidIds[r.item.i]); });
       return tokenize(q).length > 1 ? said.concat(titled) : titled.concat(said);
     }
 
