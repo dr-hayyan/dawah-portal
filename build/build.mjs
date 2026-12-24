@@ -707,7 +707,7 @@ for (const v of allVideos) {
       <h2>من نفس القائمة</h2>
       <div class="aside-card">
         ${related.map((r) => `<a class="mini" href="/video/${r.id}/">
-          <span class="m-cover">${ICON.play}</span>
+          <span class="m-cover m-thumb">${isHiddenThumb(r.id) ? ICON.play : `<img class="thumb-img" data-vid="${esc(r.id)}" src="https://i.ytimg.com/vi/${esc(r.id)}/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)">`}</span>
           <span><span class="m-title">${esc(r.title)}</span><span class="m-sub">${esc(fmtDur(r.duration))}${r.channel ? " · " + esc(r.channel) : ""}</span></span>
         </a>`).join("")}
       </div>
