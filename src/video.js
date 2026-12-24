@@ -161,7 +161,7 @@
     if (!notesList) return;
     var list = notes().slice().sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
     if (!list.length) {
-      notesList.innerHTML = '<p class="empty-note">لا ملاحظات بعد. اكتب ملاحظة وستُحفظ مع توقيت الفيديو على هذا الجهاز.</p>';
+      notesList.innerHTML = '<p class="empty-note">لا ملاحظات بعد. اكتب في المربع وهي بتتحفظ لوحدها مع توقيت الفيديو.</p>';
       return;
     }
     notesList.innerHTML = list.map(function (n, i) {
@@ -192,10 +192,67 @@
     renderNotes();
     DP.toast("حُفظت الملاحظة عند " + DP.fmt(t));
   }
-  if (addBtn) addBtn.addEventListener("click", addNote);
+  if (addBtn) addBtn.addEventListener("click", function () {
+    clearTimeout(draft.timer);
+    draft = { id: null, t: null, timer: null };
+    if (noteInput) { noteInput.value = ""; noteInput.focus(); }
+    setStatus("");
+  });
+
+  /* ---- حفظ تلقائي: مفيش زرار حفظ، النص بيتحفظ لوحده مع توقيت الفيديو ---- */
+  var draft = { id: null, t: null, timer: null };
+  var statusEl = document.getElementById("note-status");
+  function setStatus(msg) {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList.toggle("on", !!msg);
+  }
+  function saveDraft() {
+    if (!noteInput) return;
+    var text = noteInput.value.trim();
+    if (!text) return;
+    var list = notes();
+    var i = -1;
+    if (draft.id) {
+      for (var k = 0; k < list.length; k++) if (list[k].id === draft.id) { i = k; break; }
+    }
+    if (i > -1) {
+      list[i].text = text;
+      list[i].at = Date.now();
+    } else {
+      draft.id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (draft.t == null) draft.t = Math.round(currentTime());
+      list.push({ id: draft.id, t: draft.t, text: text, at: Date.now() });
+    }
+    DP.store.setNotes(V.id, list);
+    renderNotes();
+    setStatus("محفوظ ✓");
+  }
   if (noteInput) {
+    noteInput.addEventListener("input", function () {
+      if (draft.id == null && draft.t == null) draft.t = Math.round(currentTime());
+      setStatus("يُحفظ…");
+      clearTimeout(draft.timer);
+      draft.timer = setTimeout(saveDraft, 800);
+    });
+    noteInput.addEventListener("blur", function () {
+      clearTimeout(draft.timer);
+      saveDraft();
+      if (noteInput.value.trim()) noteInput.value = "";
+      draft = { id: null, t: null, timer: null };
+    });
     noteInput.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addNote(); }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        clearTimeout(draft.timer);
+        saveDraft();
+        draft = { id: null, t: null, timer: null };
+        noteInput.value = "";
+      }
+    });
+    window.addEventListener("beforeunload", function () {
+      clearTimeout(draft.timer);
+      saveDraft();
     });
   }
   if (notesList) {

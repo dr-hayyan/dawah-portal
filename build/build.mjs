@@ -663,10 +663,10 @@ for (const v of allVideos) {
     <div class="panel" id="notes">
       <h2>ملاحظاتي</h2>
       <div class="note-form">
-        <textarea id="note-text" placeholder="اكتب ملاحظة عند هذا التوقيت…"></textarea>
+        <textarea id="note-text" placeholder="اكتب ملاحظة — بتتحفظ لوحدها عند هذا التوقيت…"></textarea>
         <div class="nf-foot">
-          <button class="btn primary" id="note-add" type="button">${ICON.note} إضافة الملاحظة</button>
-          <span class="stamp">التوقيت: <span id="note-stamp">0:00</span></span>
+          <button class="btn" id="note-add" type="button">${ICON.note} ملاحظة جديدة</button>
+          <span class="stamp">التوقيت: <span id="note-stamp">0:00</span> · <span id="note-status"></span></span>
         </div>
       </div>
       <div class="notes" id="notes-list"></div>
