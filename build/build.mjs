@@ -41,7 +41,8 @@ const normChannel = (c) => ({
 
 function addVideo(v, playlist, chn, opts = {}) {
   const id = v.video_id;
-  if (!id) return null;
+  /* فيديوهات محذوفة أو خاصة على يوتيوب: من غير عنوان ولا مدة ولا غلاف — بنستبعدها بدل ما تظهر كارت فاضي */
+  if (!id || !String(v.title || "").trim()) return null;
   let rec = videos.get(id);
   if (!rec) {
     rec = {
