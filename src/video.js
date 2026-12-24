@@ -15,6 +15,7 @@
   var saved = (DP.store.progress()[V.id] || null);
   var startAt = 0;
   var qs = new URLSearchParams(location.search);
+  var endAt = qs.get("e") ? parseInt(qs.get("e"), 10) : null;
   if (qs.get("t")) startAt = Math.max(0, parseInt(qs.get("t"), 10) || 0);
   else if (saved && saved.t > 5 && (!saved.d || saved.t < saved.d - 20)) startAt = saved.t;
 
@@ -97,9 +98,17 @@
     lastSaved = t;
     DP.store.setProgress(V.id, t, duration);
   }
+  var clipStopped = false;
   function startTimer() {
     if (timer) return;
-    timer = setInterval(function () { saveNow(false); }, 5000);
+    timer = setInterval(function () {
+      saveNow(false);
+      if (endAt && !clipStopped && currentTime() >= endAt - 0.4) {
+        clipStopped = true;
+        if (player && player.pauseVideo) player.pauseVideo();
+        if (DP.toast) DP.toast("انتهى المقطع المحدد");
+      }
+    }, 1000);
   }
   window.addEventListener("beforeunload", function () { saveNow(true); });
   document.addEventListener("visibilitychange", function () {
@@ -228,6 +237,18 @@
     });
   }
 
+  /* ---- share from the current second ---- */
+  var shareBtn = document.getElementById("share-here");
+  if (shareBtn) {
+    shareBtn.addEventListener("click", function () {
+      var t = Math.max(0, Math.round(currentTime()));
+      var url = location.origin + "/video/" + V.id + "/?t=" + t;
+      var done = function () { DP.toast("نُسخ رابط يبدأ من " + DP.fmt(t)); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { DP.toast(url); });
+      else DP.toast(url);
+    });
+  }
+
   /* ---- copy link ---- */
   var copyBtn = document.getElementById("copy-link");
   if (copyBtn) {
@@ -245,6 +266,7 @@
 (function () {
   var panel = document.getElementById("transcript-panel");
   if (!panel) return;
+  var V = window.VIDEO || {};
   var list = document.getElementById("transcript-list");
   var search = document.getElementById("t-search");
   var segs = [];
@@ -284,11 +306,115 @@
       list.innerHTML = '<p class="empty-note">تعذّر تحميل التفريغ.</p>';
     });
 
+  var clip = { mode: false, start: null, end: null };
+  var clipBar = document.getElementById("clip-bar");
+  var clipRange = document.getElementById("clip-range");
+
+  function paintClip() {
+    if (!clipBar) return;
+    var has = clip.start != null || clip.end != null;
+    clipBar.hidden = !has;
+    if (clipRange) {
+      clipRange.textContent = (clip.start != null ? DP.fmt(clip.start) : "—") + " ← " + (clip.end != null ? DP.fmt(clip.end) : "—");
+    }
+  }
+
   list.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-start]");
     if (!b) return;
     var t = parseInt(b.getAttribute("data-start"), 10) || 0;
+    if (clip.mode) {
+      if (clip.start == null) { clip.start = t; clip.end = null; DP.toast("حدّد نهاية المقطع بالضغط على سطر آخر"); }
+      else { clip.end = Math.max(t, clip.start + 1); if (clip.end === clip.start) clip.end = clip.start + 1; clip.mode = false; DP.toast("تم تحديد المقطع"); }
+      paintClip();
+      return;
+    }
     if (window.__dpSeek) window.__dpSeek(t);
+  });
+
+  var clipBtn = document.getElementById("t-clip");
+  if (clipBtn) {
+    clipBtn.addEventListener("click", function () {
+      clip.mode = true;
+      clip.start = null;
+      clip.end = null;
+      paintClip();
+      DP.toast("اضغط سطر البداية ثم سطر النهاية");
+    });
+  }
+  var clipPlay = document.getElementById("clip-play");
+  if (clipPlay) {
+    clipPlay.addEventListener("click", function () {
+      if (clip.start == null) return;
+      var end = clip.end != null ? clip.end : clip.start + 30;
+      if (window.__dpSeek) window.__dpSeek(clip.start);
+      var guard = setInterval(function () {
+        var now = window.__dpNow ? window.__dpNow() : 0;
+        if (now >= end - 0.4) {
+          clearInterval(guard);
+          var f = document.querySelector("#player-slot iframe");
+          if (f) f.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', "*");
+          DP.toast("انتهى المقطع");
+        }
+      }, 400);
+    });
+  }
+  var clipLink = document.getElementById("clip-link");
+  if (clipLink) {
+    clipLink.addEventListener("click", function () {
+      if (clip.start == null) return;
+      var url = location.origin + "/video/" + V.id + "/?t=" + clip.start + (clip.end != null ? "&e=" + clip.end : "");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { DP.toast("نُسخ رابط المقطع"); }, function () { DP.toast(url); });
+      else DP.toast(url);
+    });
+  }
+  var clipClear = document.getElementById("clip-clear");
+  if (clipClear) {
+    clipClear.addEventListener("click", function () { clip.start = null; clip.end = null; clip.mode = false; paintClip(); });
+  }
+
+  /* ---- downloads: TXT · SRT · PDF (طباعة) ---- */
+  function stampSrt(s) {
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0") + ",000";
+  }
+  function saveFile(name, text, type) {
+    var blob = new Blob([text], { type: type || "text/plain;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  var safeName = (V.titleAr || V.title || V.id).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || V.id;
+  var txtBtn = document.getElementById("t-txt");
+  if (txtBtn) txtBtn.addEventListener("click", function () {
+    if (!segs.length) return DP.toast("لا تفريغ متاح");
+    saveFile(safeName + ".txt", segs.map(function (x) { return "[" + DP.fmt(x.start) + "] " + x.text; }).join("\n"));
+    DP.toast("نُزّل ملف TXT");
+  });
+  var srtBtn = document.getElementById("t-srt");
+  if (srtBtn) srtBtn.addEventListener("click", function () {
+    if (!segs.length) return DP.toast("لا تفريغ متاح");
+    var body = segs.map(function (x, i) {
+      return (i + 1) + "\n" + stampSrt(x.start) + " --> " + stampSrt(x.end) + "\n" + x.text + "\n";
+    }).join("\n");
+    saveFile(safeName + ".srt", body, "application/x-subrip;charset=utf-8");
+    DP.toast("نُزّل ملف SRT");
+  });
+  var pdfBtn = document.getElementById("t-pdf");
+  if (pdfBtn) pdfBtn.addEventListener("click", function () {
+    if (!segs.length) return DP.toast("لا تفريغ متاح");
+    var w = window.open("", "_blank");
+    if (!w) return DP.toast("المتصفح منع النافذة — اسمح بها لتصدير PDF");
+    var rows = segs.map(function (x) { return "<p><span>" + DP.fmt(x.start) + "</span> " + x.text.replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }) + "</p>"; }).join("");
+    w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + safeName + '</title>' +
+      '<style>body{font-family:"Noto Naskh Arabic",serif;line-height:2;margin:28px;color:#111}h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;color:#555;font-weight:400;margin:0 0 18px}p{margin:0 0 8px;font-size:13px}p span{color:#0a6f6d;font-variant-numeric:tabular-nums;margin-inline-end:8px}footer{margin-top:18px;font-size:11px;color:#777}</style></head><body>' +
+      "<h1>" + safeName + "</h1><h2>" + (V.channel || "") + " · بوابة الدعوة</h2>" + rows +
+      "<footer>تفريغ منشور على بوابة الدعوة — " + location.origin + "/video/" + V.id + "/</footer></body></html>");
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 400);
   });
 
   if (search) {

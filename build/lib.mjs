@@ -75,6 +75,10 @@ export const ICON = {
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.3-7-9.3A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7 3.1c0 5-7 9.3-7 9.3z"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/></svg>',
+  scissors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.6 8.2 19 18M8.6 15.8 19 6"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>'
 };
 
@@ -87,13 +91,31 @@ export const MARK = `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
 
 /* ---------- navigation ---------- */
 export const NAV = [
-  { key: "home", href: "/", label: "الرئيسية", icon: "home" },
-  { key: "channels", href: "/channels/", label: "القنوات", icon: "channel" },
-  { key: "playlists", href: "/playlists/", label: "قوائم التشغيل", icon: "layers" },
-  { key: "videos", href: "/videos/", label: "فيديوهات منفردة", icon: "video" },
-  { key: "search", href: "/search/", label: "البحث", icon: "search" },
-  { key: "about", href: "/about/", label: "عن المنصة", icon: "info" }
+  { key: "home", href: "/", label: "الرئيسية", short: "الرئيسية", icon: "home" },
+  { key: "channels", href: "/channels/", label: "القنوات", short: "القنوات", icon: "channel" },
+  { key: "playlists", href: "/playlists/", label: "قوائم التشغيل", short: "القوائم", icon: "layers" },
+  { key: "videos", href: "/videos/", label: "فيديوهات منفردة", short: "منفردة", icon: "video" },
+  { key: "saved", href: "/saved/", label: "المحفوظات", short: "المحفوظات", icon: "bookmark" },
+  { key: "search", href: "/search/", label: "البحث", short: "البحث", icon: "search" },
+  { key: "about", href: "/about/", label: "عن المنصة", short: "عن المنصة", icon: "info" }
 ];
+
+/* videos whose YouTube thumbnail must never be shown (replaced by a text card) */
+let HIDDEN_THUMBS = new Set();
+export function setHiddenThumbs(list) { HIDDEN_THUMBS = new Set(list || []); }
+export function isHiddenThumb(id) { return HIDDEN_THUMBS.has(id); }
+
+export function thumb(v) {
+  if (HIDDEN_THUMBS.has(v.id)) return null;
+  return { id: v.id, dur: v.duration ? fmtDur(v.duration) : "" };
+}
+function coverHtml(v, extra = "") {
+  const t = thumb(v);
+  const dur = v.duration ? `<span class="dur">${esc(fmtDur(v.duration))}</span>` : "";
+  const play = `<span class="play">${ICON.play}</span>`;
+  if (!t) return `<span class="cover">${play}${dur}${extra}</span>`;
+  return `<span class="cover has-thumb"><img class="thumb-img" data-vid="${esc(v.id)}" src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)">${play}${dur}${extra}</span>`;
+}
 
 function railNav(active) {
   const items = NAV.map((n) => `<a href="${n.href}"${n.key === active ? ' aria-current="page"' : ""} aria-label="${esc(n.label)}">${ICON[n.icon]}<span class="label">${esc(n.label)}</span></a>`).join("");
@@ -108,8 +130,9 @@ function railNav(active) {
 }
 
 function tabNav(active) {
-  const items = NAV.filter((n) => n.key !== "about")
-    .map((n) => `<a href="${n.href}"${n.key === active ? ' aria-current="page"' : ""}>${ICON[n.icon]}<span>${esc(n.label)}</span></a>`)
+  const TAB_KEYS = ["home", "channels", "playlists", "videos", "saved"];
+  const items = NAV.filter((n) => TAB_KEYS.indexOf(n.key) !== -1)
+    .map((n) => `<a href="${n.href}"${n.key === active ? ' aria-current="page"' : ""} aria-label="${esc(n.label)}">${ICON[n.icon]}<span>${esc(n.short || n.label)}</span></a>`)
     .join("");
   return `<nav class="tabbar" aria-label="التنقل">${items}</nav>`;
 }
@@ -131,9 +154,14 @@ export function page({ title, description, path: p = "/", active = "", body = ""
 <meta property="og:description" content="${esc(description || SITE.description)}">
 <meta property="og:url" content="${SITE.origin}${p}">
 <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="بوابة الدعوة">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
 <link rel="preload" href="/assets/fonts/files/amiri-700-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/files/noto-naskh-arabic-400-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/styles.css">
+<script>window.DP=window.DP||{};(function(){var S=["mqdefault","maxresdefault"];DP.thumbFail=function(img){var id=img.getAttribute("data-vid");var n=+(img.getAttribute("data-step")||0);n++;if(id&&n<=S.length){img.setAttribute("data-step",n);img.src="https://i.ytimg.com/vi/"+id+"/"+S[n-1]+".jpg";return;}var cov=img.parentNode;if(cov&&cov.classList){cov.classList.remove("has-thumb");cov.classList.add("no-thumb");}if(img.parentNode)img.parentNode.removeChild(img);};})();</script>
 <script>try{var t=localStorage.getItem("dp.theme");if(t){t=t.replace(/"/g,"");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}}catch(e){}</script>
 ${head}
 </head>
@@ -220,8 +248,9 @@ export function videoCard(v, opts = {}) {
     v.duration ? fmtDur(v.duration) : "",
     v.publishedAt ? fmtDate(v.publishedAt) : ""
   ].filter(Boolean);
-  return `<a class="card vcard reveal" href="/video/${v.id}/${opts.from ? "?pl=" + encodeURIComponent(opts.from) : ""}" data-video-id="${v.id}">
-  <span class="cover">${coverArt()}<span class="dur">${esc(fmtDur(v.duration))}</span></span>
+  return `<a class="card vcard reveal${thumb(v) ? "" : " vcard--text"}" href="/video/${v.id}/${opts.from ? "?pl=" + encodeURIComponent(opts.from) : ""}" data-video-id="${v.id}">
+  ${coverHtml(v, `<button class="mark-btn" type="button" data-mark="video:${v.id}" data-mark-field="b" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false" aria-label="حفظ">${ICON.bookmark}</button>`)}
+
   <span class="v-body">
     <span class="v-title">${esc(v.title)}</span>
     ${alt(v.titleAr, v.title)}
@@ -232,8 +261,15 @@ export function videoCard(v, opts = {}) {
 
 export function playlistCard(p) {
   const kindLabel = p.kind === "channel" ? "من القناة" : "مختارة";
+  const first = p.videos && p.videos[0];
+  const cover = first && !HIDDEN_THUMBS.has(first.id)
+    ? `<span class="cover has-thumb p-cover"><img class="thumb-img" data-vid="${esc(first.id)}" src="https://i.ytimg.com/vi/${esc(first.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`
+    : `<span class="cover p-cover">${ICON.play}<span class="dur">${p.videos.length} فيديو</span></span>`;
   return `<a class="card pcard reveal" href="/playlist/${p.id}/">
-  <span class="p-top"><span class="p-kind">${kindLabel}</span><span>${esc(p.channelAr || p.channel.name)}</span></span>
+  ${cover}
+  <span class="p-top"><span class="p-kind">${kindLabel}</span><span>${esc(p.channelAr || p.channel.name)}</span>
+    <button class="mark-btn inline" type="button" data-mark="playlist:${p.id}" data-mark-field="b" data-mark-title="${esc(p.titleAr || p.title)}" data-mark-channel="${esc(p.channelAr || p.channel.name)}" aria-pressed="false" aria-label="حفظ">${ICON.bookmark}</button>
+  </span>
   <h3>${esc(p.titleAr || p.title)}</h3>
   ${alt(p.title, p.titleAr || p.title)}
   ${p.description ? `<span class="p-desc">${esc(p.description.split("\n")[0])}</span>` : ""}
@@ -246,9 +282,11 @@ export function playlistCard(p) {
 
 export function videoRow(v, i, fromId) {
   const sub = [v.channelAr || v.channel, v.publishedAt ? fmtDate(v.publishedAt) : ""].filter(Boolean).join(" · ");
+  const t = thumb(v);
   return `<a class="row reveal" href="/video/${v.id}/${fromId ? "?pl=" + encodeURIComponent(fromId) : ""}" data-video-id="${v.id}">
   <span class="idx">${String(i + 1).padStart(2, "0")}</span>
-  <span><span class="r-title">${esc(v.title)}</span>${alt(v.titleAr, v.title)}<span class="r-sub">${esc(sub)}</span></span>
+  ${t ? `<span class="r-thumb"><img class="thumb-img" data-vid="${esc(v.id)}" src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>` : ""}
+  <span class="r-main"><span class="r-title">${esc(v.title)}</span>${alt(v.titleAr, v.title)}<span class="r-sub">${esc(sub)}</span></span>
   <span class="r-end">${esc(fmtDur(v.duration))}</span>
 </a>`;
 }
@@ -270,4 +308,7 @@ export function copyAssets(root) {
     fs.copyFileSync(path.join(root, "fonts/files", f), path.join(dist, "assets/fonts/files", f));
   }
   fs.writeFileSync(path.join(dist, "assets/mark.svg"), MARK.replace(/currentColor/g, "#12a09b"));
+  for (const f of ["icon-192.png", "icon-512.png"]) {
+    fs.copyFileSync(path.join(root, "src/assets", f), path.join(dist, "assets", f));
+  }
 }

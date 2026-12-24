@@ -10,10 +10,17 @@
     watched: "dp.watched",
     notes: "dp.notes",
     history: "dp.history",
-    last: "dp.lastSection"
+    last: "dp.lastSection",
+    marks: "dp.marks"
   };
 
   var DP = (window.DP = window.DP || {});
+
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   /* ---------- storage ---------- */
   function read(key, fallback) {
@@ -66,6 +73,46 @@
       });
     }
   };
+
+  /* ---------- bookmarks & favourites (localStorage) ----------
+     dp.marks = { "video:<id>": {k:"video", id, t:"العنوان", c:"القناة", b:1|0, f:1|0, at:ts}, ... } */
+  DP.marks = function () { return read(K.marks, {}); };
+  DP.toggleMark = function (kind, id, info, field) {
+    var m = read(K.marks, {});
+    var key = kind + ":" + id;
+    var rec = m[key] || { k: kind, id: id, t: (info && info.t) || "", c: (info && info.c) || "", at: Date.now() };
+    rec[field] = rec[field] ? 0 : 1;
+    rec.at = Date.now();
+    if (!rec.b && !rec.f) delete m[key]; else m[key] = rec;
+    write(K.marks, m);
+    paintMarks();
+    return !!rec[field];
+  };
+  function paintMarks() {
+    var m = DP.marks();
+    document.querySelectorAll("[data-mark]").forEach(function (btn) {
+      var key = btn.getAttribute("data-mark");
+      var field = btn.getAttribute("data-mark-field") || "b";
+      var on = m[key] && m[key][field];
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.setAttribute("aria-label", on ? "إزالة" : (field === "f" ? "إضافة إلى المفضلة" : "حفظ"));
+    });
+  }
+  DP.paintMarks = paintMarks;
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-mark]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var key = btn.getAttribute("data-mark");
+    var parts = key.split(":");
+    var on = DP.toggleMark(parts[0], parts.slice(1).join(":"), {
+      t: btn.getAttribute("data-mark-title") || "",
+      c: btn.getAttribute("data-mark-channel") || ""
+    }, btn.getAttribute("data-mark-field") || "b");
+    DP.toast(on ? (btn.getAttribute("data-mark-field") === "f" ? "أُضيف إلى المفضلة" : "تم الحفظ") : "أُزيل");
+  });
 
   /* ---------- toast ---------- */
   var toastEl;
@@ -268,6 +315,15 @@
     channel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg>'
   };
   var LABEL = { video: "فيديو", playlist: "قائمة تشغيل", channel: "قناة" };
+
+  /* thumbnail markup for client-rendered cards (matches the built pages) */
+  var PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  DP.thumbHtml = function (id, dur, hidden) {
+    var d = dur ? '<span class="dur">' + escHtml(dur) + "</span>" : "";
+    if (hidden || !id) return '<span class="cover">' + '<span class="play">' + PLAY_ICON + "</span>" + d + "</span>";
+    return '<span class="cover has-thumb"><img class="thumb-img" data-vid="' + escHtml(id) + '" src="https://i.ytimg.com/vi/' + escHtml(id) +
+      '/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">' + PLAY_ICON + "</span>" + d + "</span>";
+  };
   function hrefFor(r) {
     if (r.type === "video") return "/video/" + r.item.i + "/";
     if (r.type === "playlist") return "/playlist/" + r.item.i + "/";
@@ -357,9 +413,11 @@
           var sub = r.type === "video" ? (r.item.c || "") + " · " + (r.item.p || "")
             : r.type === "playlist" ? (r.item.c || "") + " · " + r.item.n + " فيديو"
             : (r.item.handle || "");
-          return '<a class="row" href="' + hrefFor(r) + '">' +
-            '<span class="idx">' + ICONS[r.type] + "</span>" +
-            '<span><span class="r-title">' + title + "</span>" +
+          var lead = (r.type === "video" && !r.item.h)
+            ? '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(r.item.i) + '" src="https://i.ytimg.com/vi/' + escHtml(r.item.i) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>'
+            : '<span class="idx">' + ICONS[r.type] + "</span>";
+          return '<a class="row" href="' + hrefFor(r) + '">' + lead +
+            '<span class="r-main"><span class="r-title">' + title + "</span>" +
             (r.item.o && r.item.o !== title ? '<span class="alt">' + r.item.o + "</span>" : "") +
             '<span class="r-sub">' + sub + "</span></span>" +
             '<span class="r-end">' + LABEL[r.type] + "</span></a>";
@@ -391,7 +449,7 @@
           row.className = "row t-hit";
           row.href = "/video/" + h.id + "/?t=" + h.hit.t;
           row.innerHTML = '<span class="idx">' + DP.fmt(h.hit.t) + "</span>" +
-            '<span><span class="r-title">' + escHtml(title) + "</span>" +
+            '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
             '<span class="r-sub">' + escHtml(snippet) + "</span></span>" +
             '<span class="r-end">' + escHtml(h.channel || "") + "</span>";
           tOut.appendChild(row);
@@ -446,9 +504,7 @@
         var pct = p && p.d && p.t ? Math.min(100, Math.round((p.t / p.d) * 100)) : 0;
         var label = p && p.t ? "توقفت عند " + fmt(p.t) : "لم تبدأ بعد";
         return '<a class="card vcard reveal" href="/video/' + h.id + '/">' +
-          '<div class="cover"><span class="play">' + ICONS.video + "</span>" +
-          (pct ? '<div class="progress-line"><i style="width:' + pct + '%"></i></div>' : "") +
-          "</div>" +
+          DP.thumbHtml(h.id, "", false).replace("</span>", (pct ? '<div class="progress-line"><i style="width:' + pct + '%"></i></div>' : "") + "</span>") +
           '<div class="v-body"><span class="v-title">' + (h.t || "") + "</span>" +
           '<span class="v-meta">' + (h.c || "") + '<span class="sep"></span>' + label + "</span></div></a>";
       }).join("");
@@ -461,6 +517,41 @@
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
   }
   DP.fmt = fmt;
+
+  /* ---------- saved page ---------- */
+  var savedRoot = document.getElementById("saved-page");
+  if (savedRoot) {
+    var m = DP.marks();
+    var all = Object.keys(m).map(function (k) { return m[k]; });
+    var marks = all.filter(function (x) { return x.b; }).sort(function (a, b) { return b.at - a.at; });
+    var favs = all.filter(function (x) { return x.f; }).sort(function (a, b) { return b.at - a.at; });
+    var KIND = { video: "فيديو", playlist: "قائمة", channel: "قناة" };
+    var ICONS2 = {
+      video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
+      playlist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M17.5 12.5l4 2.5-4 2.5z"/></svg>',
+      channel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg>'
+    };
+    function href(x) {
+      return x.k === "video" ? "/video/" + x.id + "/" : x.k === "playlist" ? "/playlist/" + x.id + "/" : "/channel/" + x.id + "/";
+    }
+    function list(items) {
+      if (!items.length) return '<p class="empty-note">لا شيء بعد. اضغط أيقونة الحفظ أو القلب في أي فيديو أو قائمة.</p>';
+      return items.map(function (x) {
+        var lead = x.k === "video"
+          ? '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(x.id) + '" src="https://i.ytimg.com/vi/' + escHtml(x.id) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>'
+          : '<span class="idx">' + (ICONS2[x.k] || "") + "</span>";
+        return '<a class="row" href="' + href(x) + '">' + lead +
+          '<span class="r-main"><span class="r-title">' + esc(x.t || x.id) + '</span><span class="r-sub">' + KIND[x.k] + (x.c ? " · " + esc(x.c) : "") + "</span></span>" +
+          '<span class="r-end">فتح</span></a>';
+      }).join("");
+    }
+    var bEl = document.getElementById("saved-bookmarks");
+    var fEl = document.getElementById("saved-favorites");
+    if (bEl) bEl.innerHTML = list(marks);
+    if (fEl) fEl.innerHTML = list(favs);
+    var cnt = document.getElementById("saved-count");
+    if (cnt) cnt.textContent = marks.length + " محفوظ · " + favs.length + " مفضلة";
+  }
 
   /* ---------- reveal on scroll ---------- */
   var io = null;
@@ -485,10 +576,19 @@
   }
   DP.observe = observe;
   observe();
+  paintMarks();
   /* safety net: never leave content hidden if the observer misses (fast scroll, printing, bots) */
   setTimeout(function () {
     document.querySelectorAll(".reveal:not(.in)").forEach(function (el) { el.classList.add("in"); });
   }, 1400);
+
+  /* ---------- service worker (offline) ---------- */
+  var swOk = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
+  if ("serviceWorker" in navigator && swOk) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    });
+  }
 
   /* ---------- keyboard: "/" focuses search ---------- */
   document.addEventListener("keydown", function (e) {
@@ -539,7 +639,8 @@ function esc(s) {
 function rowHtml(it) {
   return '<a class="row reveal in" href="/video/' + it.id + (it.pl ? "/?pl=" + encodeURIComponent(it.pl) : "/") + '" data-video-id="' + it.id + '">' +
     '<span class="idx">' + String(it.n).padStart(2, "0") + "</span>" +
-    '<span><span class="r-title">' + esc(it.t) + "</span>" + (it.o && it.o !== it.t ? '<span class="alt">' + esc(it.o) + "</span>" : "") + '<span class="r-sub">' + esc(it.c || "") + (it.y ? " · " + esc(it.y) : "") + "</span></span>" +
+    (it.h ? "" : '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(it.id) + '" src="https://i.ytimg.com/vi/' + escHtml(it.id) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>') +
+    '<span class="r-main"><span class="r-title">' + esc(it.t) + "</span>" + (it.o && it.o !== it.t ? '<span class="alt">' + esc(it.o) + "</span>" : "") + '<span class="r-sub">' + esc(it.c || "") + (it.y ? " · " + esc(it.y) : "") + "</span></span>" +
     '<span class="r-end">' + esc(it.d || "") + "</span></a>";
 }
 function cardHtml(it) {
@@ -547,8 +648,7 @@ function cardHtml(it) {
     return (i ? '<span class="sep"></span>' : "") + esc(m);
   }).join("");
   return '<a class="card vcard reveal in" href="/video/' + it.id + '/" data-video-id="' + it.id + '">' +
-    '<span class="cover"><span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>' +
-    '<span class="dur">' + esc(it.d || "") + "</span></span>" +
+    DP.thumbHtml(it.id, it.d || "", !!it.h) +
     '<span class="v-body"><span class="v-title">' + esc(it.t) + "</span>" + (it.o && it.o !== it.t ? '<span class="alt">' + esc(it.o) + "</span>" : "") +
     '<span class="v-meta">' + meta + "</span></span></a>";
 }

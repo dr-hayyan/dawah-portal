@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   SITE, ICON, page, esc, fmtDur, fmtHours, fmtDate, fmtViews, parseDate,
-  videoCard, playlistCard, videoRow, sectionHead, copyAssets
+  videoCard, playlistCard, videoRow, sectionHead, copyAssets, setHiddenThumbs, isHiddenThumb
 } from "./lib.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -16,6 +16,15 @@ const TR = JSON.parse(fs.readFileSync(path.join(ROOT, "data/translations.json"),
 const arVideo = (id, t) => (TR.videos && TR.videos[id]) || t;
 const arPlaylist = (id, t) => (TR.playlists && TR.playlists[id]) || t;
 const arChannel = (n) => (TR.channels && TR.channels[n]) || n;
+
+/* thumbnails we must never show (replaced by the text card) */
+const HIDDEN_FILE = path.join(ROOT, "data/hidden_thumbnails.json");
+let hiddenThumbs = [];
+try {
+  const j = JSON.parse(fs.readFileSync(HIDDEN_FILE, "utf8"));
+  hiddenThumbs = Array.isArray(j) ? j : (j.video_ids || []);
+} catch (e) { hiddenThumbs = []; }
+setHiddenThumbs(hiddenThumbs);
 
 /* ---------------- normalize ---------------- */
 const videos = new Map();
@@ -180,14 +189,24 @@ function writePage(relPath, html) {
 const LIST_DIR = path.join(DIST, "data/lists");
 fs.mkdirSync(LIST_DIR, { recursive: true });
 
+
+/* channel banner = first video's thumbnail (never a hidden one) */
+function channelCover(ch) {
+  const pls = ch.playlists.map(playlistById).filter(Boolean);
+  const cand = (ch.standalone && ch.standalone[0]) || (pls[0] && pls[0].videos[0]);
+  if (!cand || isHiddenThumb(cand.id)) return `<span class="cover t-cover">${ICON.channel}</span>`;
+  return `<span class="cover has-thumb t-cover"><img class="thumb-img" data-vid="${esc(cand.id)}" src="https://i.ytimg.com/vi/${esc(cand.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`;
+}
+
 function rowItem(v, i, fromId) {
   return {
     id: v.id, n: i + 1, t: v.title, o: v.titleAr, c: v.channelAr || v.channel || "",
-    d: fmtDur(v.duration), y: fmtDate(v.publishedAt), pl: fromId || ""
+    d: fmtDur(v.duration), y: fmtDate(v.publishedAt), pl: fromId || "",
+    h: isHiddenThumb(v.id) ? 1 : 0
   };
 }
 function cardItem(v) {
-  return { id: v.id, t: v.title, o: v.titleAr, c: v.channelAr || v.channel || "", d: fmtDur(v.duration), y: fmtDate(v.publishedAt) };
+  return { id: v.id, t: v.title, o: v.titleAr, c: v.channelAr || v.channel || "", d: fmtDur(v.duration), y: fmtDate(v.publishedAt), h: isHiddenThumb(v.id) ? 1 : 0 };
 }
 function progressive({ key, kind, items, render, chunk = 40 }) {
   if (items.length <= chunk) return { html: items.map(render).join(""), rest: "" };
@@ -268,7 +287,7 @@ const homeBody = `
       const pls = ch.playlists.map(playlistById).filter(Boolean);
       const vids = new Set([...pls.flatMap((x) => x.videos), ...ch.standalone]);
       return `<a class="card tile reveal" href="/channel/${ch.id}/">
-        <span class="t-ico">${ICON.channel}</span>
+        ${channelCover(ch)}
         <h3>${esc(arChannel(ch.name))}</h3>
         <p>${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد، بإجمالي ${vids.size} فيديو فريد.</p>
         <span class="t-count">${ICON.chevron}فتح القناة</span>
@@ -324,6 +343,8 @@ for (const ch of channels) {
     <span class="chip">${ICON.channel}${chUnique} فيديو فريد</span>
     <span class="chip">${ICON.clock}${chStandalone.length} فيديو منفرد</span>
     ${ch.url ? `<a class="chip" href="${esc(ch.url)}" target="_blank" rel="noopener">${ICON.external} القناة على يوتيوب</a>` : ""}
+    <button class="chip mark-chip" type="button" data-mark="channel:${ch.id}" data-mark-field="b" data-mark-title="${esc(arChannel(ch.name))}" aria-pressed="false">${ICON.bookmark} حفظ</button>
+    <button class="chip mark-chip" type="button" data-mark="channel:${ch.id}" data-mark-field="f" data-mark-title="${esc(arChannel(ch.name))}" aria-pressed="false">${ICON.heart} مفضلة</button>
   </div>
 </div>
 
@@ -370,7 +391,7 @@ const channelsBody = `
 <section class="section" style="margin-top:0">
   <div class="grid cards">
     ${channels.map((ch) => `<a class="card tile reveal" href="/channel/${ch.id}/">
-      <span class="t-ico">${ICON.channel}</span>
+      ${channelCover(ch)}
       <h3>${esc(arChannel(ch.name))}</h3>
       <p>${esc(ch.handle)} — ${ch.stats.playlistItems} عنصرًا في ${ch.stats.playlistCount} قوائم، و${ch.stats.unique} فيديو فريد.</p>
       <span class="t-count">${ICON.chevron}فتح القناة</span>
@@ -451,6 +472,8 @@ for (const p of playlists) {
     <span class="chip">${ICON.clock}${esc(fmtDur(p.totalDuration))}</span>
     ${p.channel.name ? `<a class="chip" href="${p.channel.id && channels.some((c) => c.id === p.channel.id) ? `/channel/${p.channel.id}/` : "/playlists/"}" >${ICON.channel}${esc(p.channelAr || p.channel.name)}</a>` : ""}
     ${p.url ? `<a class="chip" href="${esc(p.url)}" target="_blank" rel="noopener">${ICON.external} القائمة على يوتيوب</a>` : ""}
+    <button class="chip mark-chip" type="button" data-mark="playlist:${p.id}" data-mark-field="b" data-mark-title="${esc(p.titleAr || p.title)}" data-mark-channel="${esc(p.channelAr || p.channel.name)}" aria-pressed="false">${ICON.bookmark} حفظ</button>
+    <button class="chip mark-chip" type="button" data-mark="playlist:${p.id}" data-mark-field="f" data-mark-title="${esc(p.titleAr || p.title)}" data-mark-channel="${esc(p.channelAr || p.channel.name)}" aria-pressed="false">${ICON.heart} مفضلة</button>
   </div>
   ${p.description ? `<p class="lead" style="margin-top:8px;white-space:pre-line">${esc(p.description)}</p>` : ""}
 </div>
@@ -517,6 +540,30 @@ writePage("search/index.html", page({
   path: "/search/",
   active: "search",
   body: searchBody
+}));
+
+/* ---------------- saved (bookmarks + favourites) ---------------- */
+const savedBody = `<div id="saved-page">
+<div class="page-head">
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>المحفوظات</span></div>
+  <h1>المحفوظات</h1>
+  <p class="lead">كل ما حفظته أو أضفته إلى المفضلة، محفوظ على جهازك أنت فقط.</p>
+  <p class="small muted" id="saved-count"></p>
+</div>
+<section class="section" style="margin-top:0">
+  ${sectionHead("محفوظاتي")}
+  <div class="rows" id="saved-bookmarks"></div>
+</section>
+<section class="section">
+  ${sectionHead("المفضلة")}
+  <div class="rows" id="saved-favorites"></div>
+</section></div>`;
+writePage("saved/index.html", page({
+  title: "المحفوظات",
+  description: "الفيديوهات والقوائم والقنوات التي حفظتها أو أضفتها إلى المفضلة.",
+  path: "/saved/",
+  active: "saved",
+  body: savedBody
 }));
 
 /* ---------------- about ---------------- */
@@ -625,6 +672,9 @@ for (const v of allVideos) {
       <p class="small muted" id="resume-note" hidden></p>
       <div class="video-actions">
         <button class="btn" id="watch-toggle" type="button" aria-pressed="false">${ICON.check}<span>تحديد كمكتمل</span></button>
+        <button class="btn" type="button" data-mark="video:${v.id}" data-mark-field="b" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false">${ICON.bookmark}<span>حفظ</span></button>
+        <button class="btn" type="button" data-mark="video:${v.id}" data-mark-field="f" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false">${ICON.heart}<span>مفضلة</span></button>
+        <button class="btn" id="share-here" type="button">${ICON.share} شارك من هنا</button>
         <button class="btn" id="copy-link" type="button">${ICON.copy} نسخ الرابط</button>
         <a class="btn" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">${ICON.external} مشاهدة على يوتيوب</a>
         <a class="btn" href="#notes">${ICON.note} ملاحظاتي</a>
@@ -669,6 +719,18 @@ for (const v of allVideos) {
     ${v.transcript && v.transcript.length ? `<div class="panel" id="transcript-panel" data-src="/data/transcripts/${v.id}.json">
       <h2>التفريغ</h2>
       <label class="t-search"><input id="t-search" type="search" placeholder="ابحث داخل كلام الفيديو…" autocomplete="off"></label>
+      <div class="t-tools">
+        <button class="btn" type="button" id="t-txt">${ICON.download} TXT</button>
+        <button class="btn" type="button" id="t-srt">${ICON.download} SRT</button>
+        <button class="btn" type="button" id="t-pdf">PDF</button>
+        <button class="btn" type="button" id="t-clip">${ICON.scissors} قص مقطع</button>
+      </div>
+      <div class="clip-bar" id="clip-bar" hidden>
+        <span class="clip-range">المقطع: <b id="clip-range">—</b></span>
+        <button class="btn" type="button" id="clip-play">تشغيل المقطع</button>
+        <button class="btn" type="button" id="clip-link">نسخ رابط المقطع</button>
+        <button class="btn" type="button" id="clip-clear">مسح</button>
+      </div>
       <div class="transcript" id="transcript-list"><p class="empty-note">جارٍ تحميل التفريغ…</p></div>
     </div>` : ""}
   </aside>
@@ -680,7 +742,7 @@ for (const v of allVideos) {
     path: `/video/${v.id}/`,
     active: primary ? "playlists" : "videos",
     body,
-    scripts: `<script>window.VIDEO=${jsonScript({ id: v.id, title: v.title, channel: v.channel, duration: v.duration, transcript: v.transcript || null })};</script>
+    scripts: `<script>window.VIDEO=${jsonScript({ id: v.id, title: v.title, titleAr: v.titleAr || "", channel: v.channel, duration: v.duration, transcript: v.transcript || null })};</script>
 <script src="/assets/video.js" defer></script>`
   }));
 }
@@ -737,6 +799,7 @@ const searchIndex = {
     c: v.channelAr || v.channel,
     p: v.playlists.map((x) => x.title).join(" · "),
     d: v.duration,
+    h: isHiddenThumb(v.id) ? 1 : 0,
     y: v.publishedAt ? String(v.publishedAt).slice(0, 4) : ""
   })),
   transcripts: transcriptCount,
@@ -768,6 +831,93 @@ const urls = ["/", "/channels/", "/playlists/", "/videos/", "/search/", "/about/
   .concat(allVideos.map((v) => `/video/${v.id}/`));
 fs.writeFileSync(path.join(DIST, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE.origin}${u}</loc></url>`).join("\n")}\n</urlset>\n`);
+
+/* ---------------- PWA ---------------- */
+const BUILD_ID = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+fs.writeFileSync(path.join(DIST, "manifest.webmanifest"), JSON.stringify({
+  name: "بوابة الدعوة",
+  short_name: "بوابة الدعوة",
+  description: SITE.description,
+  lang: "ar",
+  dir: "rtl",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  background_color: "#07110f",
+  theme_color: "#005253",
+  icons: [
+    { src: "/assets/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+    { src: "/assets/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+  ],
+  shortcuts: [
+    { name: "البحث", url: "/search/" },
+    { name: "المحفوظات", url: "/saved/" }
+  ]
+}, null, 1));
+
+fs.writeFileSync(path.join(DIST, "sw.js"), `/* بوابة الدعوة — service worker (build ${BUILD_ID}) */
+const V = "dp-${BUILD_ID}";
+const CORE = ["/", "/offline.html", "/assets/styles.css", "/assets/app.js", "/assets/mark.svg", "/manifest.webmanifest"];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(V).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  // الصفحات: الشبكة أولًا، وعند الانقطاع نسخة الكاش أو صفحة أوفلاين
+  if (req.mode === "navigate") {
+    e.respondWith(
+      fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(V).then((c) => c.put(req, copy));
+        return res;
+      }).catch(() => caches.match(req).then((hit) => hit || caches.match("/offline.html")))
+    );
+    return;
+  }
+
+  // بيانات التفريغ وفهرسها: الكاش أولًا مع تحديث في الخلفية
+  if (url.pathname.startsWith("/data/transcripts") || url.pathname.startsWith("/data/t-index")) {
+    e.respondWith(
+      caches.match(req).then((hit) => {
+        const net = fetch(req).then((res) => {
+          const copy = res.clone();
+          caches.open(V).then((c) => c.put(req, copy));
+          return res;
+        }).catch(() => hit);
+        return hit || net;
+      })
+    );
+    return;
+  }
+
+  // الأصول: الكاش أولًا
+  e.respondWith(
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      const copy = res.clone();
+      caches.open(V).then((c) => c.put(req, copy));
+      return res;
+    }).catch(() => hit))
+  );
+});
+`);
+
+writePage("offline.html", page({
+  title: "لا يوجد اتصال",
+  description: "تعذّر الوصول إلى الإنترنت.",
+  path: "/offline.html",
+  active: "",
+  body: `<div class="page-head"><h1>لا يوجد اتصال بالإنترنت</h1>
+  <p class="lead">الصفحات التي زرتها من قبل والتفريغات المحمّلة تعمل بدون اتصال. أعد المحاولة عندما يعود الاتصال.</p>
+  <div class="video-actions"><a class="btn primary" href="/">الرئيسية</a><a class="btn" href="/saved/">المحفوظات</a></div></div>`
+}));
 
 /* ---------------- assets ---------------- */
 copyAssets(ROOT);
