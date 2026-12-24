@@ -611,19 +611,20 @@
     /* title results + speech-only videos, one row per video */
     function merged(idx, q) {
       var seen = {};
-      var out = [];
+      var titled = [];
       DP.search(idx, q, 0).forEach(function (r) {
         if (r.type === "video") {
           if (seen[r.item.i]) return;
           seen[r.item.i] = 1;
           if (speech[r.item.i]) r.speech = speech[r.item.i];
         }
-        out.push(r);
+        titled.push(r);
       });
-      speechList().filter(function (sp) { return !seen[sp.id]; })
+      /* a phrase that was said in a video is the most precise match: show it first */
+      var said = speechList().filter(function (sp) { return !seen[sp.id]; })
         .sort(function (x, y) { return y.n - x.n || x.t - y.t; })
-        .forEach(function (sp) { out.push({ type: "video", s: 0, item: sp.item, speech: sp }); });
-      return out;
+        .map(function (sp) { return { type: "video", s: 0, item: sp.item, speech: sp }; });
+      return tokenize(q).length > 1 ? said.concat(titled) : titled.concat(said);
     }
 
     function rowHtml(r) {
@@ -675,6 +676,8 @@
         buildBar(all);
         var list = sortList(all.filter(function (r) { return pass(r, null); }));
         var shown = list.slice(0, 150);
+        /* never hide a "said in the video" hit behind the cap */
+        list.slice(150).forEach(function (r) { if (r.speech) shown.push(r); });
         count.textContent = list.length
           ? (list.length > shown.length ? "أول " + shown.length + " نتيجة من " + list.length : list.length + " نتيجة")
           : "لا نتائج مطابقة.";
