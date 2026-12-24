@@ -1,3 +1,7 @@
 node_modules/
 dist/
 .DS_Store
+
+.deploy/
+incoming/transcripts/*.json
+incoming/transcripts/*.vtt

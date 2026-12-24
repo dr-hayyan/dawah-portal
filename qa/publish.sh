@@ -4,8 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# التوكن: الخزنة أولًا، وإلا الملف المحلي .deploy/gh-token (0600، مستثنى من git)
 GH_TOKEN_FILE="$(ls /home/sandbox/.vault/github-token-dawah-portal*/password 2>/dev/null | head -1 || true)"
-if [ -z "${GH_TOKEN_FILE:-}" ]; then echo "✗ لا يوجد توكن GitHub في الخزنة"; exit 1; fi
+if [ -z "${GH_TOKEN_FILE:-}" ] && [ -f .deploy/gh-token ]; then GH_TOKEN_FILE=.deploy/gh-token; fi
+if [ -z "${GH_TOKEN_FILE:-}" ]; then echo "✗ لا يوجد توكن GitHub (الخزنة أو .deploy/gh-token)"; exit 1; fi
 GH_TOKEN="$(cat "$GH_TOKEN_FILE")"
 
 echo "▶ 1/4 سحب آخر التغييرات من GitHub…"
