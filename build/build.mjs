@@ -12,6 +12,7 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DIST = process.env.DP_DIST ? path.resolve(process.env.DP_DIST) : path.join(ROOT, "dist");
+const BUILD_ID = Date.now().toString(36);
 const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "data/dawah_content.json"), "utf8"));
 const TR = JSON.parse(fs.readFileSync(path.join(ROOT, "data/translations.json"), "utf8"));
 const arVideo = (id, t) => (TR.videos && TR.videos[id]) || t;
@@ -691,7 +692,7 @@ for (const v of allVideos) {
         </a>`).join("")}
       </div>
     </div>` : ""}
-    ${v.transcript && v.transcript.length ? `<div class="panel" id="transcript-panel" data-src="/data/transcripts/${v.id}.json">
+    ${v.transcript && v.transcript.length ? `<div class="panel" id="transcript-panel" data-src="/data/transcripts/${v.id}.json?v=${BUILD_ID}">
       <h2>التفريغ</h2>
       <label class="t-search"><input id="t-search" type="search" placeholder="ابحث داخل كلام الفيديو…" autocomplete="off"></label>
       <div class="t-tools">
@@ -808,7 +809,6 @@ fs.writeFileSync(path.join(DIST, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE.origin}${u}</loc></url>`).join("\n")}\n</urlset>\n`);
 
 /* ---------------- PWA ---------------- */
-const BUILD_ID = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 fs.writeFileSync(path.join(DIST, "manifest.webmanifest"), JSON.stringify({
   name: "بوابة الدعوة",
   short_name: "بوابة الدعوة",
