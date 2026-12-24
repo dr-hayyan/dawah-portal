@@ -3,6 +3,7 @@
            data/transcripts/<videoId>.json  (optional, timestamps per video)
    Output: dist/  (ready for GitHub Pages or Cloudflare Pages) */
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import {
   SITE, ICON, page, esc, fmtDur, fmtHours, fmtDate, fmtViews, parseDate,
@@ -749,7 +750,7 @@ for (let i = 0; i < withT.length; i += T_PER_CHUNK) {
   }));
   const body = JSON.stringify(payload);
   fs.writeFileSync(path.join(tIndexDir, name), body);
-  tFiles.push({ f: name, n: slice.length, bytes: Buffer.byteLength(body) });
+  tFiles.push({ f: name, n: slice.length, bytes: Buffer.byteLength(body), h: crypto.createHash("sha1").update(body).digest("hex").slice(0, 10) });
 }
 fs.writeFileSync(path.join(tIndexDir, "manifest.json"), JSON.stringify({
   generated: searchIndexDate(),

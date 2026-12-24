@@ -15,6 +15,7 @@
   };
 
   var DP = (window.DP = window.DP || {});
+  var BUILD = "__DP_BUILD__";
 
   function escHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -222,7 +223,7 @@
   }
   function loadIndex() {
     if (!indexPromise) {
-      indexPromise = fetch("/data/search-index.json", { cache: "force-cache" })
+      indexPromise = fetch("/data/search-index.json?v=" + BUILD, { cache: "force-cache" })
         .then(function (r) { return r.ok ? r.json() : { videos: [], playlists: [], channels: [] }; })
         .catch(function () { return { videos: [], playlists: [], channels: [] }; });
     }
@@ -283,7 +284,7 @@
   var tManifest = null;
   function loadManifest() {
     if (!tManifest) {
-      tManifest = fetch("/data/t-index/manifest.json", { cache: "force-cache" })
+      tManifest = fetch("/data/t-index/manifest.json?v=" + BUILD, { cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : { chunks: [], videos: 0 }; })
         .catch(function () { return { chunks: [], videos: 0 }; });
     }
@@ -305,7 +306,7 @@
       function next() {
         var c = queue.shift();
         if (!c) return;
-        fetch("/data/t-index/" + c.f, { cache: "force-cache" })
+        fetch("/data/t-index/" + c.f + "?v=" + (c.h || BUILD), { cache: "force-cache" })
           .then(function (r) { return r.ok ? r.json() : []; })
           .then(function (videos) {
             videos.forEach(function (v) {

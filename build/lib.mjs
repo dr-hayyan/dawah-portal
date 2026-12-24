@@ -307,7 +307,9 @@ export function copyAssets(root, distDir) {
   const fonts = fs.readFileSync(path.join(root, "fonts/fonts.css"), "utf8").replace(/files\//g, "fonts/files/");
   const css = fs.readFileSync(path.join(root, "src/styles.css"), "utf8").replace(/@import url\("\.\.\/assets\/fonts\/fonts\.css"\);/, fonts);
   fs.writeFileSync(path.join(dist, "assets/styles.css"), css);
-  fs.copyFileSync(path.join(root, "src/app.js"), path.join(dist, "assets/app.js"));
+  const buildId = Date.now().toString(36);
+  fs.writeFileSync(path.join(dist, "assets/app.js"),
+    fs.readFileSync(path.join(root, "src/app.js"), "utf8").replace(/__DP_BUILD__/g, buildId));
   fs.copyFileSync(path.join(root, "src/video.js"), path.join(dist, "assets/video.js"));
   fs.mkdirSync(path.join(dist, "assets/fonts/files"), { recursive: true });
   for (const f of fs.readdirSync(path.join(root, "fonts/files"))) {
