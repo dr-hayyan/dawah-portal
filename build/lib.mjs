@@ -111,12 +111,12 @@ export function thumb(v) {
   if (HIDDEN_THUMBS.has(v.id)) return null;
   return { id: v.id, dur: v.duration ? fmtDur(v.duration) : "" };
 }
-function coverHtml(v, extra = "") {
+function coverHtml(v, extra = "", eager = false) {
   const t = thumb(v);
   const dur = v.duration ? `<span class="dur">${esc(fmtDur(v.duration))}</span>` : "";
   const play = `<span class="play">${ICON.play}</span>`;
   if (!t) return `<span class="cover">${play}${dur}${extra}</span>`;
-  return `<span class="cover has-thumb"><img class="thumb-img" data-vid="${esc(v.id)}" src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)">${play}${dur}${extra}</span>`;
+  return `<span class="cover has-thumb"><img class="thumb-img" data-vid="${esc(v.id)}" src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async" onerror="DP.thumbFail(this)">${play}${dur}${extra}</span>`;
 }
 
 function railNav(active) {
@@ -248,13 +248,14 @@ export function coverArt() {
 }
 
 export function videoCard(v, opts = {}) {
+  const eager = !!opts.eager;
   const meta = [
     v.channel ? esc(v.channelAr || v.channel) : "",
     v.duration ? fmtDur(v.duration) : "",
     v.publishedAt ? fmtDate(v.publishedAt) : ""
   ].filter(Boolean);
   return `<a class="card vcard reveal${thumb(v) ? "" : " vcard--text"}" href="/video/${v.id}/${opts.from ? "?pl=" + encodeURIComponent(opts.from) : ""}" data-video-id="${v.id}">
-  ${coverHtml(v, `<button class="mark-btn" type="button" data-mark="video:${v.id}" data-mark-field="b" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false" aria-label="حفظ">${ICON.bookmark}</button>`)}
+  ${coverHtml(v, `<button class="mark-btn" type="button" data-mark="video:${v.id}" data-mark-field="b" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false" aria-label="حفظ">${ICON.bookmark}</button>`, eager)}
 
   <span class="v-body">
     <span class="v-title">${esc(v.title)}</span>
@@ -264,12 +265,13 @@ export function videoCard(v, opts = {}) {
 </a>`;
 }
 
-export function playlistCard(p) {
+export function playlistCard(p, opts = {}) {
+  const eager = !!(opts && opts.eager);
   const kindLabel = p.kind === "channel" ? "من القناة" : "مختارة";
   const rawFirst = p.videos && p.videos[0];
   const firstId = typeof rawFirst === "string" ? rawFirst : (rawFirst && rawFirst.id) || "";
   const cover = firstId && !HIDDEN_THUMBS.has(firstId)
-    ? `<span class="cover has-thumb p-cover"><img class="thumb-img" data-vid="${esc(firstId)}" src="https://i.ytimg.com/vi/${esc(firstId)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`
+    ? `<span class="cover has-thumb p-cover"><img class="thumb-img" data-vid="${esc(firstId)}" src="https://i.ytimg.com/vi/${esc(firstId)}/hqdefault.jpg" alt="" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async" onerror="DP.thumbFail(this)"><span class="play">${ICON.play}</span></span>`
     : `<span class="cover p-cover">${ICON.play}<span class="dur">${p.videos.length} فيديو</span></span>`;
   return `<a class="card pcard reveal" href="/playlist/${p.id}/">
   ${cover}

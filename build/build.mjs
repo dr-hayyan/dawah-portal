@@ -248,12 +248,12 @@ const homeBody = `
 
 <section class="section" id="home-playlists">
   ${sectionHead("قوائم التشغيل", `كل القوائم (${playlists.length})`, "/playlists/")}
-  <div class="grid playlists">${homePlaylists.map(playlistCard).join("")}</div>
+  <div class="grid playlists">${homePlaylists.map((p, i) => playlistCard(p, { eager: i < 4 })).join("")}</div>
 </section>
 
 <section class="section" id="home-videos">
   ${sectionHead("فيديوهات متفرقة", `كل الفيديوهات (${standaloneAll.length})`, "/videos/")}
-  <div class="grid cards">${homeVideos.map((v) => videoCard(v)).join("")}</div>
+  <div class="grid cards">${homeVideos.map((v, i) => videoCard(v, { eager: i < 2 })).join("")}</div>
 </section>
 
 <section class="section" id="home-channels">
