@@ -637,6 +637,10 @@ html[data-theme="light"] .cover.has-thumb { background: linear-gradient(150deg, 
 .t-search input:focus { border-color: var(--brand-3); }
 .t-hit .idx { font-size: 12px; color: var(--brand-3); font-variant-numeric: tabular-nums; }
 .t-hit .r-sub { color: var(--muted); }
+mark.hl {
+  background: #f3d05a; color: #14180f; border-radius: 3px;
+  padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
 .r-snip { display: block; margin-top: 4px; font-size: 13px; line-height: 1.7; color: var(--muted); }
 .r-snip::before { content: "«"; }
 .r-snip::after { content: "»"; }

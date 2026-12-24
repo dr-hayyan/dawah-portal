@@ -380,7 +380,7 @@
             : (r.item.handle || "") + " · " + LABEL.channel;
           return '<a href="' + hrefFor(r) + '">' +
             '<span class="r-ico">' + ICONS[r.type] + "</span>" +
-            '<span><span class="r-title">' + title + "</span>" +
+            '<span><span class="r-title">' + markWords(title, q) + "</span>" +
             (rawT && rawT !== title ? '<span class="alt">' + rawT + "</span>" : "") +
             '<span class="r-meta">' + meta + "</span></span></a>";
         }).join("");
@@ -409,6 +409,42 @@
       if (!box.contains(e.target)) close();
     });
   });
+
+
+  /* highlight the matched words (yellow) inside a result title or snippet */
+  function markWords(text, q) {
+    var toks = tokenize(q);
+    if (!text || !toks.length) return escHtml(text);
+    var flat = "", map = [], i, k, ch, n;
+    for (i = 0; i < text.length; i++) {
+      ch = text.charAt(i);
+      n = norm(ch);
+      if (!n) continue;
+      for (k = 0; k < n.length; k++) { flat += n.charAt(k); map.push(i); }
+    }
+    var ranges = [];
+    toks.forEach(function (t) {
+      var from = 0, at;
+      while ((at = flat.indexOf(t, from)) > -1) {
+        ranges.push([map[at], map[at + t.length - 1] + 1]);
+        from = at + t.length;
+      }
+    });
+    if (!ranges.length) return escHtml(text);
+    ranges.sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [];
+    ranges.forEach(function (r) {
+      var last = merged[merged.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+      else merged.push([r[0], r[1]]);
+    });
+    var out = "", pos = 0;
+    merged.forEach(function (r) {
+      out += escHtml(text.slice(pos, r[0])) + '<mark class="hl">' + escHtml(text.slice(r[0], r[1])) + "</mark>";
+      pos = r[1];
+    });
+    return out + escHtml(text.slice(pos));
+  }
 
   /* ---------- search page ---------- */
   var searchPage = document.getElementById("search-page");
@@ -618,10 +654,10 @@
         : '<span class="r-end">' + LABEL[r.type] + "</span>";
 
       return '<a class="row' + (r.speech ? " t-hit" : "") + '" href="' + href + '">' + lead +
-        '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
+        '<span class="r-main"><span class="r-title">' + markWords(title, input.value) + "</span>" +
         (orig ? '<span class="alt">' + escHtml(orig) + "</span>" : "") +
         '<span class="r-sub">' + escHtml(bits.join(" · ")) + "</span>" +
-        (r.speech ? '<span class="r-snip">' + escHtml(snippet(r.speech.text, input.value)) + "</span>" : "") +
+        (r.speech ? '<span class="r-snip">' + markWords(snippet(r.speech.text, input.value), input.value) + "</span>" : "") +
         "</span>" + end + "</a>";
     }
 
