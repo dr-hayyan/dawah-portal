@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
 
-const DIST = path.resolve(import.meta.dirname, "..", "dist");
+const DIST = process.env.DP_DIST ? path.resolve(process.env.DP_DIST) : path.resolve(import.meta.dirname, "..", "dist");
 const OUT = "/downloads/shots";
 fs.mkdirSync(OUT, { recursive: true });
 

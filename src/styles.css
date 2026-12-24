@@ -256,6 +256,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .hero h1 .dot { color: var(--accent); }
 .hero-desc { font-size: clamp(16px, 1.7vw, 19px); line-height: 1.95; color: var(--muted); max-width: 68ch; }
+/* compact hero: two lines + search, nothing else */
+.hero-min { padding: clamp(22px, 3.4vw, 40px) clamp(18px, 3.2vw, 40px); }
+.hero-min h1 { font-size: clamp(30px, 4.6vw, 44px); margin: 0 0 8px; }
+.hero-line { font-size: clamp(15px, 1.5vw, 17px); line-height: 1.8; color: var(--muted); max-width: 56ch; margin: 0 0 18px; }
+.hero-min .search { max-width: 620px; }
 .tagline {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   margin-top: 22px; font-family: var(--font-display); font-size: clamp(15px, 1.7vw, 19px); color: var(--text);
@@ -630,6 +635,17 @@ html[data-theme="light"] .cover.has-thumb { background: linear-gradient(150deg, 
 .t-search input:focus { border-color: var(--brand-3); }
 .t-hit .idx { font-size: 12px; color: var(--brand-3); font-variant-numeric: tabular-nums; }
 .t-hit .r-sub { color: var(--muted); }
+.r-snip { display: block; margin-top: 4px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.r-snip::before { content: "«"; }
+.r-snip::after { content: "»"; }
+.t-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 45%, transparent);
+  color: #dff5f1; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.t-chip svg { width: 13px; height: 13px; }
+.channels-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 
 /* transcript toolbar + clip */
 .t-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -732,7 +748,7 @@ dialog.sheet::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
 .toast.show { opacity: 1; transform: translateY(0); }
 
 /* reveal */
-.reveal { opacity: 0; transform: translateY(10px); }
+.reveal { opacity: 1; transform: none; }
 .reveal.in { opacity: 1; transform: none; transition: opacity .5s var(--ease), transform .5s var(--ease); }
 
 @keyframes pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

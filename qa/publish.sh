@@ -17,10 +17,12 @@ echo "▶ 2/4 التحقق من ملفات التفريغ…"
 node qa/check-transcripts.mjs
 
 echo "▶ 3/4 بناء الموقع…"
-node build/build.mjs
+# البناء في مجلد محلي سريع: الكتابة على قرص الـworkspace (mount) بطيئة جدًا مع ٨٠٠ ملف
+rm -rf /tmp/dp-dist
+DP_DIST=/tmp/dp-dist node build/build.mjs
 
 echo "▶ 4/4 الرفع على Cloudflare Pages…"
 export CLOUDFLARE_API_TOKEN="$(cat /home/sandbox/.vault/cloudflare-api-token-ikhtibarayn-pages-deploy-ade0e9/password)"
 export CLOUDFLARE_ACCOUNT_ID=43e262c24c9a7a83e0a0e614dbd2f5c0
-npx --yes wrangler@3 pages deploy dist --project-name dawah-portal --branch main --commit-dirty=true
+npx --yes wrangler@3 pages deploy /tmp/dp-dist --project-name dawah-portal --branch main --commit-dirty=true
 echo "✓ تم النشر: https://dawah-portal-73y.pages.dev"

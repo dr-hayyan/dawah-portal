@@ -10,7 +10,7 @@ import {
 } from "./lib.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const DIST = path.join(ROOT, "dist");
+const DIST = process.env.DP_DIST ? path.resolve(process.env.DP_DIST) : path.join(ROOT, "dist");
 const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "data/dawah_content.json"), "utf8"));
 const TR = JSON.parse(fs.readFileSync(path.join(ROOT, "data/translations.json"), "utf8"));
 const arVideo = (id, t) => (TR.videos && TR.videos[id]) || t;
@@ -220,95 +220,55 @@ function progressive({ key, kind, items, render, chunk = 40 }) {
   };
 }
 
-/* ---------------- home ---------------- */
-const tileData = [
-  { icon: "channel", href: "/channels/", title: "القنوات", desc: "قناة دعوة تك كاملة: قوائمها الست وفيديوهاتها المنفردة في مكان واحد.", count: `${channels.length} قناة · ${channelPlaylists.length} قوائم` },
-  { icon: "layers", href: "/playlists/", title: "قوائم تشغيل مختارة", desc: "دورات ومستويات ومحاضرات مرتبة من قنوات دعوية موثوقة.", count: `${selected.length} قائمة · ${selected.reduce((a, p) => a + p.videos.length, 0)} فيديو` },
-  { icon: "video", href: "/videos/", title: "فيديوهات منفردة", desc: "محاضرات وكلمات مستقلة لا تنتمي إلى قائمة، مختارة لتبدأ منها.", count: `${standalone.length} فيديو` },
-  { icon: "search", href: "/search/", title: "البحث", desc: "ابحث في العناوين وأسماء القنوات والقوائم، وستجد ما تريده فورًا.", count: `${allVideos.length} مادة في الفهرس` }
-];
+/* ---------------- home ----------------
+   Three sections only, in this order: playlists, standalone videos, channels.
+   Every card opens its item; no content is repeated between sections. */
+const standaloneAll = standalone.concat(channelUploads);
+const homePlaylists = academy
+  .concat(selected.filter((p) => academy.indexOf(p) === -1))
+  .concat(channelPlaylists.filter((p) => academy.indexOf(p) === -1))
+  .slice(0, 8);
+const homeVideos = standaloneAll.slice().sort(byDate).slice(0, 8);
 
 const homeBody = `
-<section class="hero">
+<section class="hero hero-min">
   <div class="hero-inner">
-    <span class="eyebrow">منصة دعوية · تعلّم وتأهيل</span>
     <h1>بوابة الدعوة<span class="dot">.</span></h1>
-    <p class="hero-desc">${esc(SITE.description)}</p>
-    <div class="tagline"><span>تعلّم</span><span>تدرب</span><span>تحاور</span><span>بلّغ</span></div>
+    <p class="hero-line">كل ما يحتاجه الداعي إلى الله: قوائم مرتبة، وفيديوهات متفرقة، وقنوات موثوقة — ابحث وابدأ.</p>
     <div class="search" data-search-box="home">
       <label class="search-field" for="q-home">
         ${ICON.search}
-        <input id="q-home" type="search" placeholder="ابحث عن درس، قائمة، أو قناة…" autocomplete="off" enterkeyhint="search">
+        <input id="q-home" type="search" placeholder="ابحث عن درس، شيخ، قائمة، أو قناة…" autocomplete="off" enterkeyhint="search">
       </label>
       <div class="results" role="listbox" aria-label="نتائج البحث"></div>
-      <span class="search-hint">اضغط <b>/</b> في أي وقت للانتقال إلى البحث</span>
     </div>
   </div>
 </section>
 
-<div class="stats">
-  <div class="stat"><b>${allVideos.length}</b><span>فيديو في المنصة</span></div>
-  <div class="stat"><b>${playlists.length}</b><span>قائمة تشغيل</span></div>
-  <div class="stat"><b>${fmtHours(totalDuration)}</b><span>ساعة تقريبًا</span></div>
-  <div class="stat"><b>${channels.length + new Set(selected.map((p) => p.channel.name)).size}</b><span>قناة ومصدر</span></div>
-</div>
-
-<section class="section">
-  ${sectionHead("الأقسام")}
-  <div class="grid sections">
-    ${tileData.map((t) => `<a class="card tile reveal" href="${t.href}">
-      <span class="t-ico">${ICON[t.icon]}</span>
-      <h3>${esc(t.title)}</h3>
-      <p>${esc(t.desc)}</p>
-      <span class="t-count">${ICON.chevron}${esc(t.count)}</span>
-    </a>`).join("")}
-  </div>
+<section class="section" id="home-playlists">
+  ${sectionHead("قوائم التشغيل", `كل القوائم (${playlists.length})`, "/playlists/")}
+  <div class="grid playlists">${homePlaylists.map(playlistCard).join("")}</div>
 </section>
 
-<section class="section" id="continue-section" hidden>
-  ${sectionHead("أكمل من حيث توقفت")}
-  <div class="grid cards" id="continue-list"></div>
+<section class="section" id="home-videos">
+  ${sectionHead("فيديوهات متفرقة", `كل الفيديوهات (${standaloneAll.length})`, "/videos/")}
+  <div class="grid cards">${homeVideos.map((v) => videoCard(v)).join("")}</div>
 </section>
 
-<section class="section">
-  ${sectionHead("مسار التأهيل — ستة مستويات", "كل القوائم", "/playlists/")}
-  <p class="lead" style="margin:-6px 0 16px;max-width:70ch">دورات مرتبة تبدأ من أساسيات الدعوة وتنتهي بأساليبها وأدلتها؛ ابدأ من المستوى الأول وامضِ بالترتيب.</p>
-  <div class="grid playlists">${academy.map(playlistCard).join("")}</div>
-</section>
-
-<section class="section">
-  ${sectionHead("محاضرات منفردة", "كل الفيديوهات المنفردة", "/videos/")}
-  <div class="grid cards">${standalone.slice(0, 4).map((v) => videoCard(v)).join("")}</div>
-</section>
-
-<section class="section">
+<section class="section" id="home-channels">
   ${sectionHead("القنوات", "كل القنوات", "/channels/")}
-  <div class="grid cards">
+  <div class="grid channels-grid">
     ${channels.map((ch) => {
       const pls = ch.playlists.map(playlistById).filter(Boolean);
       const vids = new Set([...pls.flatMap((x) => x.videos), ...ch.standalone]);
       return `<a class="card tile reveal" href="/channel/${ch.id}/">
         ${channelCover(ch)}
         <h3>${esc(arChannel(ch.name))}</h3>
-        <p>${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد، بإجمالي ${vids.size} فيديو فريد.</p>
+        <p>${pls.length} قائمة تشغيل و${ch.standalone.length} فيديو منفرد — ${vids.size} فيديو.</p>
         <span class="t-count">${ICON.chevron}فتح القناة</span>
       </a>`;
     }).join("")}
   </div>
-</section>
-
-${channels.map((ch) => {
-  const pls = ch.playlists.map(playlistById).filter(Boolean);
-  const featured = pls.slice().sort((a, b) => b.videos.length - a.videos.length).slice(0, 3);
-  return `<section class="section">
-  ${sectionHead("من " + arChannel(ch.name), "صفحة القناة", "/channel/" + ch.id + "/")}
-  <div class="grid playlists">${featured.map(playlistCard).join("")}</div>
-</section>`;
-}).join("")}
-
-<section class="section">
-  ${sectionHead("أحدث الإضافات", "البحث في الكل", "/search/")}
-  <div class="grid cards">${latest.map((v) => videoCard(v)).join("")}</div>
 </section>
 `;
 
@@ -492,16 +452,25 @@ for (const p of playlists) {
 }
 
 /* ---------------- standalone videos ---------------- */
+const vidSorted = standaloneAll.slice().sort(byDate);
+const vidList = progressive({
+  key: "videos-all",
+  kind: "card",
+  items: vidSorted.map((v) => ({ v })),
+  render: (x) => videoCard(x.v),
+  chunk: 40
+});
 const videosBody = `
 <div class="page-head">
-  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>فيديوهات منفردة</span></div>
-  <h1>فيديوهات منفردة</h1>
-  <p class="lead">محاضرات وكلمات دعوية مستقلة، لا تنتمي إلى قائمة تشغيل. مختارة لأنها تصلح مدخلًا سريعًا إلى علم الدعوة وأصولها.</p>
+  <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>فيديوهات</span></div>
+  <h1>فيديوهات متفرقة</h1>
+  <p class="lead">${vidSorted.length} فيديو دعوي مستقل، لا يتبع قائمة تشغيل — مرتبة من الأحدث إلى الأقدم.</p>
 </div>
-<div class="grid cards">${standalone.map((v) => videoCard(v)).join("")}</div>`;
+<div class="grid cards" id="vid-grid">${vidList.html}</div>
+${vidList.rest}`;
 writePage("videos/index.html", page({
-  title: "فيديوهات منفردة",
-  description: "محاضرات وكلمات دعوية منفردة على بوابة الدعوة.",
+  title: "فيديوهات متفرقة",
+  description: "فيديوهات دعوية متفرقة على بوابة الدعوة.",
   path: "/videos/",
   active: "videos",
   body: videosBody
@@ -512,7 +481,7 @@ const searchBody = `
 <div class="page-head">
   <div class="crumbs"><a href="/">الرئيسية</a><span class="sep">/</span><span>البحث</span></div>
   <h1>البحث</h1>
-  <p class="lead">بحث فوري في عناوين الفيديوهات وأسماء القنوات وقوائم التشغيل.</p>
+  <p class="lead">ابحث في عناوين الفيديوهات والقوائم والقنوات، وداخل كلام الفيديو. اضغط النتيجة لتفتح على اللحظة نفسها.</p>
 </div>
 <div id="search-page">
   <div class="search" style="max-width:none">
@@ -523,12 +492,8 @@ const searchBody = `
   </div>
   <div id="search-filters" class="filters-wrap"></div>
   <p class="small muted" id="search-count">اكتب كلمتين على الأقل للبحث.</p>
+  <p class="small muted" id="transcript-count" style="margin-top:-4px"></p>
   <div class="rows" id="search-results" style="margin-top:12px"></div>
-  <section class="section" style="margin-top:32px">
-    <h2 class="section-title" style="font-size:20px">داخل كلام الفيديو</h2>
-    <p class="small muted" id="transcript-count" style="margin:6px 0 12px"></p>
-    <div class="rows" id="transcript-results"></div>
-  </section>
 </div>`;
 writePage("search/index.html", page({
   title: "البحث",
@@ -916,7 +881,7 @@ writePage("offline.html", page({
 }));
 
 /* ---------------- assets ---------------- */
-copyAssets(ROOT);
+copyAssets(ROOT, DIST);
 
 /* ---------------- report ---------------- */
 const dupes = playlists.reduce((a, p) => a + p.videos.length, 0);

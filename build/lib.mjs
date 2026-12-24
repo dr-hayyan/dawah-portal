@@ -92,12 +92,10 @@ export const MARK = `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
 /* ---------- navigation ---------- */
 export const NAV = [
   { key: "home", href: "/", label: "الرئيسية", short: "الرئيسية", icon: "home" },
-  { key: "channels", href: "/channels/", label: "القنوات", short: "القنوات", icon: "channel" },
   { key: "playlists", href: "/playlists/", label: "قوائم التشغيل", short: "القوائم", icon: "layers" },
-  { key: "videos", href: "/videos/", label: "فيديوهات منفردة", short: "منفردة", icon: "video" },
-  { key: "saved", href: "/saved/", label: "المحفوظات", short: "المحفوظات", icon: "bookmark" },
-  { key: "search", href: "/search/", label: "البحث", short: "البحث", icon: "search" },
-  { key: "about", href: "/about/", label: "عن المنصة", short: "عن المنصة", icon: "info" }
+  { key: "channels", href: "/channels/", label: "القنوات", short: "القنوات", icon: "channel" },
+  { key: "videos", href: "/videos/", label: "فيديوهات", short: "فيديوهات", icon: "video" },
+  { key: "search", href: "/search/", label: "البحث", short: "البحث", icon: "search" }
 ];
 
 /* videos whose YouTube thumbnail must never be shown (replaced by a text card) */
@@ -130,7 +128,7 @@ function railNav(active) {
 }
 
 function tabNav(active) {
-  const TAB_KEYS = ["home", "channels", "playlists", "videos", "saved"];
+  const TAB_KEYS = ["home", "playlists", "channels", "videos", "search"];
   const items = NAV.filter((n) => TAB_KEYS.indexOf(n.key) !== -1)
     .map((n) => `<a href="${n.href}"${n.key === active ? ' aria-current="page"' : ""} aria-label="${esc(n.label)}">${ICON[n.icon]}<span>${esc(n.short || n.label)}</span></a>`)
     .join("");
@@ -174,6 +172,7 @@ ${head}
       <span class="brand-text"><span class="brand-name">${esc(SITE.name)}</span><span class="brand-tag">${esc(SITE.tagline)}</span></span>
     </a>
     <span class="topbar-spacer"></span>
+    <a class="icon-btn" href="/saved/" aria-label="المحفوظات">${ICON.bookmark}</a>
     <a class="icon-btn" href="/search/" aria-label="البحث">${ICON.search}</a>
     <button class="icon-btn" type="button" data-theme-toggle aria-label="تبديل الوضع">${ICON.sun}${ICON.moon}</button>
     <button class="icon-btn" type="button" data-open-settings aria-label="الإعدادات">${ICON.settings}</button>
@@ -199,7 +198,9 @@ export function footer() {
         <a href="/about/">عن المنصة</a>
         <a href="/channels/">القنوات</a>
         <a href="/playlists/">قوائم التشغيل</a>
+        <a href="/videos/">الفيديوهات</a>
         <a href="/search/">البحث</a>
+        <a href="/saved/">المحفوظات</a>
       </nav>
       <span class="spacer"></span>
       <span>المحتوى مضمَّن من يوتيوب وحقوقه لأصحابه</span>
@@ -296,8 +297,8 @@ export function sectionHead(title, more, moreHref) {
   return `<div class="section-head"><h2 class="section-title">${esc(title)}</h2>${more ? `<a class="more" href="${moreHref}">${esc(more)}${ICON.chevron}</a>` : ""}</div>`;
 }
 
-export function copyAssets(root) {
-  const dist = path.join(root, "dist");
+export function copyAssets(root, distDir) {
+  const dist = distDir || path.join(root, "dist");
   fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
   const fonts = fs.readFileSync(path.join(root, "fonts/fonts.css"), "utf8").replace(/files\//g, "fonts/files/");
   const css = fs.readFileSync(path.join(root, "src/styles.css"), "utf8").replace(/@import url\("\.\.\/assets\/fonts\/fonts\.css"\);/, fonts);

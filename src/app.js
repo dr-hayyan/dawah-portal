@@ -231,28 +231,51 @@
   DP.loadIndex = loadIndex;
   DP.norm = norm;
 
-  function score(hay, needle) {
-    var i = hay.indexOf(needle);
-    if (i === -1) return 0;
-    return i === 0 ? 3 : i < 12 ? 2 : 1;
+  /* query tokens: arabic/latin words, diacritics stripped, prefixes kept */
+  function tokenize(q) {
+    var n = norm(q).replace(/[^\u0621-\u064Aa-z0-9]+/g, " ").trim();
+    return n ? n.split(" ").filter(Boolean) : [];
   }
+  /* how well one field answers the query: coverage, exact phrase, position */
+  function fieldMatch(text, toks) {
+    var n = norm(text || "");
+    if (!n || !toks.length) return { r: 0, phrase: 0, pos: 99 };
+    var hit = 0, pos = 99;
+    for (var i = 0; i < toks.length; i++) {
+      var p = n.indexOf(toks[i]);
+      if (p > -1) { hit++; if (p < pos) pos = p; }
+    }
+    if (!hit) return { r: 0, phrase: 0, pos: 99 };
+    return { r: hit / toks.length, phrase: n.indexOf(toks.join(" ")) > -1 ? 1 : 0, pos: pos };
+  }
+  DP.tokenize = tokenize;
+
+  /* ranked search: title first, then channel, then playlist name */
   DP.search = function (idx, q, limit) {
-    var needle = norm(q).trim();
-    if (needle.length < 2) return [];
+    var toks = tokenize(q);
+    if (!toks.length || norm(q).trim().length < 2) return [];
     var out = [];
-    idx.channels.forEach(function (c) {
-      var s = score(norm(c.name + " " + (c.o || "") + " " + (c.handle || "")), needle);
-      if (s) out.push({ type: "channel", s: s + 2, item: c });
+    (idx.channels || []).forEach(function (c) {
+      var m = fieldMatch((c.name || "") + " " + (c.o || "") + " " + (c.handle || ""), toks);
+      if (m.r) out.push({ type: "channel", s: 120 * m.r + 40 * m.phrase + (m.pos === 0 ? 12 : 0), item: c });
     });
-    idx.playlists.forEach(function (p) {
-      var s = score(norm(p.t + " " + (p.o || "")), needle) * 2 + score(norm(p.c || ""), needle);
-      if (s) out.push({ type: "playlist", s: s + 1, item: p });
+    (idx.playlists || []).forEach(function (p) {
+      var m = fieldMatch((p.t || "") + " " + (p.o || ""), toks);
+      var ch = fieldMatch(p.c || "", toks);
+      var s = 130 * m.r + 45 * m.phrase + (m.pos === 0 ? 14 : 0) + 12 * ch.r;
+      if (s) out.push({ type: "playlist", s: s, item: p });
     });
-    idx.videos.forEach(function (v) {
-      var s = score(norm(v.t + " " + (v.o || "")), needle) * 2 + score(norm(v.c || ""), needle) + score(norm(v.p || ""), needle);
+    (idx.videos || []).forEach(function (v) {
+      var m = fieldMatch((v.t || "") + " " + (v.o || ""), toks);
+      var ch = fieldMatch(v.c || "", toks);
+      var pl = fieldMatch(v.p || "", toks);
+      var s = 140 * m.r + 50 * m.phrase + (m.pos === 0 ? 16 : 0) + 14 * ch.r + 8 * pl.r;
       if (s) out.push({ type: "video", s: s, item: v });
     });
-    out.sort(function (a, b) { return b.s - a.s; });
+    out.sort(function (a, b) {
+      if (b.s !== a.s) return b.s - a.s;
+      return a.type === "video" ? -1 : b.type === "video" ? 1 : 0;
+    });
     return limit ? out.slice(0, limit) : out;
   };
 
@@ -315,6 +338,7 @@
     channel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg>'
   };
   var LABEL = { video: "فيديو", playlist: "قائمة تشغيل", channel: "قناة" };
+  var CLOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 
   /* thumbnail markup for client-rendered cards (matches the built pages) */
   var PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
@@ -349,14 +373,15 @@
           return;
         }
         results.innerHTML = found.map(function (r) {
-          var title = (r.type === "channel" ? r.item.name : r.item.t) || "بلا عنوان";
+          var rawT = (r.type === "channel" ? r.item.name : r.item.t) || "بلا عنوان";
+          var title = r.item.o || rawT;
           var meta = r.type === "video" ? (r.item.c || "") + " · " + LABEL.video
             : r.type === "playlist" ? (r.item.c || "") + " · " + r.item.n + " فيديو"
             : (r.item.handle || "") + " · " + LABEL.channel;
           return '<a href="' + hrefFor(r) + '">' +
             '<span class="r-ico">' + ICONS[r.type] + "</span>" +
             '<span><span class="r-title">' + title + "</span>" +
-            (r.item.o && r.item.o !== title ? '<span class="alt">' + r.item.o + "</span>" : "") +
+            (rawT && rawT !== title ? '<span class="alt">' + rawT + "</span>" : "") +
             '<span class="r-meta">' + meta + "</span></span>" +
             '<span class="r-meta">' + LABEL[r.type] + "</span></a>";
         }).join("");
@@ -393,6 +418,7 @@
     var input = document.getElementById("q");
     var out = document.getElementById("search-results");
     var count = document.getElementById("search-count");
+    var tCount = document.getElementById("transcript-count");
     var bar = document.getElementById("search-filters");
     var state = {
       type: params.get("type") || "all",
@@ -531,94 +557,140 @@
       try { history.replaceState(null, "", "/search/" + (qs ? "?" + qs : "")); } catch (e) {}
     }
 
+    /* speech matches found in transcripts: one entry per video, keyed by id */
+    var speech = {};
+    var tTimer, tSeq = 0, lastPaint = 0;
+
+    function speechList() {
+      return Object.keys(speech).map(function (k) { return speech[k]; });
+    }
+    function snippet(text, q) {
+      var n = norm(text), toks = tokenize(q);
+      var at = toks.length ? n.indexOf(toks[0]) : -1;
+      if (at < 0) at = 0;
+      var start = Math.max(0, at - 40);
+      var piece = text.slice(start, start + 130);
+      return (start > 0 ? "…" : "") + piece + (text.length > start + 130 ? "…" : "");
+    }
+
+    /* title results + speech-only videos, one row per video */
+    function merged(idx, q) {
+      var seen = {};
+      var out = [];
+      DP.search(idx, q, 0).forEach(function (r) {
+        if (r.type === "video") {
+          if (seen[r.item.i]) return;
+          seen[r.item.i] = 1;
+          if (speech[r.item.i]) r.speech = speech[r.item.i];
+        }
+        out.push(r);
+      });
+      speechList().filter(function (sp) { return !seen[sp.id]; })
+        .sort(function (x, y) { return y.n - x.n || x.t - y.t; })
+        .forEach(function (sp) { out.push({ type: "video", s: 0, item: sp.item, speech: sp }); });
+      return out;
+    }
+
+    function rowHtml(r) {
+      var item = r.item;
+      var raw = item.t || item.name || "بلا عنوان";
+      var arabic = item.o || raw;
+      var title = arabic;
+      var orig = raw && raw !== arabic ? raw : "";
+      var bits = [];
+      if (r.type === "video") {
+        if (item.c) bits.push(item.c);
+        if (item.d) bits.push(typeof item.d === "number" ? DP.fmt(item.d) : item.d);
+        if (item.y) bits.push(item.y);
+      } else if (r.type === "playlist") {
+        if (item.c) bits.push(item.c);
+        bits.push(item.n + " فيديو");
+      } else if (item.handle) bits.push(item.handle);
+
+      var href = r.type === "video" ? "/video/" + item.i + "/" + (r.speech ? "?t=" + Math.floor(r.speech.t) : "")
+        : r.type === "playlist" ? "/playlist/" + item.i + "/" : "/channel/" + item.i + "/";
+
+      var lead = (r.type === "video" && !item.h)
+        ? '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(item.i) + '" src="https://i.ytimg.com/vi/' + escHtml(item.i) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>'
+        : '<span class="idx">' + ICONS[r.type] + "</span>";
+
+      var end = r.speech
+        ? '<span class="r-end"><span class="t-chip">' + CLOCK_ICON + DP.fmt(Math.floor(r.speech.t)) + "</span></span>"
+        : '<span class="r-end">' + LABEL[r.type] + "</span>";
+
+      return '<a class="row' + (r.speech ? " t-hit" : "") + '" href="' + href + '">' + lead +
+        '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
+        (orig ? '<span class="alt">' + escHtml(orig) + "</span>" : "") +
+        '<span class="r-sub">' + escHtml(bits.join(" · ")) + "</span>" +
+        (r.speech ? '<span class="r-snip">' + escHtml(snippet(r.speech.text, input.value)) + "</span>" : "") +
+        "</span>" + end + "</a>";
+    }
+
     function render() {
       var q = input.value;
+      if (norm(q).trim().length < 2) {
+        count.textContent = "اكتب كلمتين على الأقل للبحث في العناوين وكلام الفيديو.";
+        out.innerHTML = "";
+        if (bar) bar.innerHTML = "";
+        if (tCount) tCount.textContent = "";
+        return;
+      }
       loadIndex().then(function (idx) {
-        if (norm(q).trim().length < 2) {
-          count.textContent = "اكتب كلمتين على الأقل للبحث في العناوين وأسماء القنوات والقوائم.";
-          out.innerHTML = "";
-          if (bar) bar.innerHTML = "";
-          return;
-        }
-        var base = DP.search(idx, q, 0);
-        buildBar(base);
-        var list = sortList(base.filter(function (r) { return pass(r, null); }));
-        var shown = list.slice(0, 200);
+        var all = merged(idx, q);
+        buildBar(all);
+        var list = sortList(all.filter(function (r) { return pass(r, null); }));
+        var shown = list.slice(0, 150);
         count.textContent = list.length
           ? (list.length > shown.length ? "أول " + shown.length + " نتيجة من " + list.length : list.length + " نتيجة")
           : "لا نتائج مطابقة.";
-        out.innerHTML = shown.map(function (r) {
-          var title = (r.type === "channel" ? r.item.name : r.item.t) || "بلا عنوان";
-          var bits = [];
-          if (r.type === "video") {
-            if (r.item.c) bits.push(r.item.c);
-            if (r.item.d) bits.push(DP.fmt(r.item.d));
-            if (r.item.y) bits.push(r.item.y);
-          } else if (r.type === "playlist") {
-            if (r.item.c) bits.push(r.item.c);
-            bits.push(r.item.n + " فيديو");
-          } else if (r.item.handle) bits.push(r.item.handle);
-          var lead = (r.type === "video" && !r.item.h)
-            ? '<span class="r-thumb"><img class="thumb-img" data-vid="' + escHtml(r.item.i) + '" src="https://i.ytimg.com/vi/' + escHtml(r.item.i) + '/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="DP.thumbFail(this)"></span>'
-            : '<span class="idx">' + ICONS[r.type] + "</span>";
-          return '<a class="row" href="' + hrefFor(r) + '">' + lead +
-            '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
-            (r.item.o && r.item.o !== title ? '<span class="alt">' + escHtml(r.item.o) + "</span>" : "") +
-            '<span class="r-sub">' + escHtml(bits.join(" · ")) + "</span></span>" +
-            '<span class="r-end">' + LABEL[r.type] + "</span></a>";
-        }).join("");
+        out.innerHTML = shown.map(rowHtml).join("");
         syncUrl(q);
       });
     }
 
-    var tOut = document.getElementById("transcript-results");
-    var tCount = document.getElementById("transcript-count");
-    var tTimer;
-    function renderTranscripts() {
-      if (!tOut) return;
-      var q = input.value;
-      if (norm(q).trim().length < 3) { tOut.innerHTML = ""; if (tCount) tCount.textContent = ""; return; }
-      tOut.innerHTML = "";
-      if (tCount) tCount.textContent = "جارٍ البحث داخل التفريغات…";
-      DP.transcriptCoverage().then(function (n) {
-        if (!n && tCount) tCount.textContent = "لا توجد تفريغات مضافة بعد؛ البحث داخل الكلام سيعمل بمجرد إضافة التفريغات.";
-      });
-      var shown = 0;
+    function runTranscripts(q) {
+      if (!tCount) return;
+      if (norm(q).trim().length < 3) { tCount.textContent = ""; return; }
+      var seq = ++tSeq;
+      tCount.textContent = "جارٍ البحث داخل كلام الفيديو…";
       DP.searchTranscripts(q, {
         onHit: function (h) {
-          if (shown >= 12) return;
-          shown++;
-          var title = h.titleAr || h.title;
-          var seg = h.hit.text;
-          var start = Math.max(0, h.hit.idx - 30);
-          var snippet = (start > 0 ? "…" : "") + seg.slice(start, start + 110) + (seg.length > start + 110 ? "…" : "");
-          var row = document.createElement("a");
-          row.className = "row t-hit";
-          row.href = "/video/" + h.id + "/?t=" + h.hit.t;
-          row.innerHTML = '<span class="idx">' + DP.fmt(h.hit.t) + "</span>" +
-            '<span class="r-main"><span class="r-title">' + escHtml(title) + "</span>" +
-            '<span class="r-sub">' + escHtml(snippet) + "</span></span>" +
-            '<span class="r-end">' + escHtml(h.channel || "") + "</span>";
-          tOut.appendChild(row);
+          if (seq !== tSeq) return;
+          var rec = speech[h.id];
+          if (!rec) {
+            rec = speech[h.id] = {
+              id: h.id, t: h.hit.t, text: h.hit.text, n: 0,
+              item: { i: h.id, t: h.title, o: h.titleAr, c: h.channel, d: h.duration, h: 0 }
+            };
+          }
+          rec.n++;
+          if (h.hit.t < rec.t) { rec.t = h.hit.t; rec.text = h.hit.text; }
         },
         onDone: function (hits, done, total) {
-          if (!tCount) return;
+          if (seq !== tSeq) return;
+          var n = speechList().length;
           if (done === total) {
-            tCount.textContent = hits ? hits + " فيديو فيه الكلمة داخل كلامه" : "لا نتائج داخل التفريغات.";
+            tCount.textContent = n ? n + " فيديو وردت فيه الكلمة داخل الكلام — اضغط الوقت للانتقال إليه" : "لا نتائج داخل كلام الفيديو.";
+            render();
           } else {
-            tCount.textContent = "جارٍ البحث داخل التفريغات… (" + done + "/" + total + ")";
+            tCount.textContent = "جارٍ البحث داخل كلام الفيديو… (" + done + "/" + total + ")";
+            var now = Date.now();
+            if (now - lastPaint > 400) { lastPaint = now; render(); }
           }
         }
       });
     }
+
     if (input) {
+      var prevQ = input.value;
       input.addEventListener("input", function () {
+        if (input.value !== prevQ) { prevQ = input.value; speech = {}; }
         render();
         clearTimeout(tTimer);
-        tTimer = setTimeout(renderTranscripts, 350);
+        tTimer = setTimeout(function () { runTranscripts(input.value); }, 300);
       });
       render();
-      if (input.value) setTimeout(renderTranscripts, 200);
+      if (input.value) setTimeout(function () { runTranscripts(input.value); }, 200);
     }
   }
 
