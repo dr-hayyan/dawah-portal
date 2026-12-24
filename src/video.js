@@ -76,6 +76,16 @@
   var bigPlay = document.getElementById("big-play");
   if (bigPlay) bigPlay.addEventListener("click", loadPlayer);
 
+  window.__dpSeek = function (t) {
+    if (!player) loadPlayer();
+    var go = function () {
+      if (player && player.seekTo) { player.seekTo(t, true); player.playVideo(); }
+      else setTimeout(go, 300);
+    };
+    go();
+  };
+  window.__dpNow = function () { return currentTime(); };
+
   function currentTime() {
     if (player && player.getCurrentTime) return player.getCurrentTime() || 0;
     return 0;
@@ -229,4 +239,86 @@
       } else DP.toast(url);
     });
   }
+})();
+
+/* ---------- transcript panel ---------- */
+(function () {
+  var panel = document.getElementById("transcript-panel");
+  if (!panel) return;
+  var list = document.getElementById("transcript-list");
+  var search = document.getElementById("t-search");
+  var segs = [];
+  var buttons = [];
+  var lastActive = -1;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function render(items) {
+    if (!items.length) {
+      list.innerHTML = '<p class="empty-note">لا نتائج داخل التفريغ.</p>';
+      buttons = [];
+      return;
+    }
+    list.innerHTML = items.map(function (s) {
+      return '<button type="button" data-start="' + s.start + '"><span class="t-stamp">' + DP.fmt(s.start) + "</span><span>" + esc(s.text) + "</span></button>";
+    }).join("");
+    buttons = [].slice.call(list.querySelectorAll("button"));
+  }
+
+  fetch(panel.getAttribute("data-src"), { cache: "force-cache" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.segments || !d.segments.length) {
+        list.innerHTML = '<p class="empty-note">لا تفريغ متاح لهذا الفيديو.</p>';
+        return;
+      }
+      segs = d.segments.map(function (x) {
+        return { start: Math.round(x.start || 0), end: Math.round(x.end || (x.start || 0) + 3), text: x.text };
+      });
+      render(segs);
+    })
+    .catch(function () {
+      list.innerHTML = '<p class="empty-note">تعذّر تحميل التفريغ.</p>';
+    });
+
+  list.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-start]");
+    if (!b) return;
+    var t = parseInt(b.getAttribute("data-start"), 10) || 0;
+    if (window.__dpSeek) window.__dpSeek(t);
+  });
+
+  if (search) {
+    search.addEventListener("input", function () {
+      var q = search.value.trim();
+      if (!q) { render(segs); return; }
+      var needle = DP.norm ? DP.norm(q) : q;
+      render(segs.filter(function (s) { return (DP.norm ? DP.norm(s.text) : s.text).indexOf(needle) > -1; }));
+    });
+  }
+
+  /* keep the current line highlighted and in view */
+  setInterval(function () {
+    if (!buttons.length || !window.__dpNow) return;
+    var t = window.__dpNow();
+    if (!t) return;
+    var idx = -1;
+    for (var i = 0; i < buttons.length; i++) {
+      if (parseInt(buttons[i].getAttribute("data-start"), 10) <= t) idx = i; else break;
+    }
+    if (idx === lastActive) return;
+    lastActive = idx;
+    buttons.forEach(function (b, i) { b.classList.toggle("t-now", i === idx); });
+    if (idx > -1) {
+      var el = buttons[idx];
+      var box = list;
+      var top = el.offsetTop - box.offsetTop;
+      if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 60) {
+        box.scrollTo({ top: top - box.clientHeight / 2, behavior: "smooth" });
+      }
+    }
+  }, 1200);
 })();

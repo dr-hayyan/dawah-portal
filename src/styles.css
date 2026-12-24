@@ -539,6 +539,15 @@ html[data-theme="light"] .cover::before { opacity: .35; }
 .empty-note { font-size: 13.5px; color: var(--muted-2); }
 
 /* transcript */
+.t-search { display: block; margin-bottom: 10px; }
+.t-search input {
+  width: 100%; height: 38px; padding: 0 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  border: 1px solid var(--line-strong); outline: none; font-size: 14px;
+}
+.t-search input:focus { border-color: var(--brand-3); }
+.t-hit .idx { font-size: 12px; color: var(--brand-3); font-variant-numeric: tabular-nums; }
+.t-hit .r-sub { color: var(--muted); }
 .transcript { max-height: 420px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .transcript button {
   display: grid; grid-template-columns: 58px 1fr; gap: 10px; text-align: start;

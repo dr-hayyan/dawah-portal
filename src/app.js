@@ -209,6 +209,59 @@
     return limit ? out.slice(0, limit) : out;
   };
 
+  /* ---------- transcript search (chunked, loaded on demand) ---------- */
+  var tManifest = null;
+  function loadManifest() {
+    if (!tManifest) {
+      tManifest = fetch("/data/t-index/manifest.json", { cache: "force-cache" })
+        .then(function (r) { return r.ok ? r.json() : { chunks: [], videos: 0 }; })
+        .catch(function () { return { chunks: [], videos: 0 }; });
+    }
+    return tManifest;
+  }
+  DP.transcriptCoverage = function () { return loadManifest().then(function (m) { return m.videos || 0; }); };
+
+  DP.searchTranscripts = function (q, opts) {
+    opts = opts || {};
+    var needle = norm(q).trim();
+    var onHit = opts.onHit || function () {};
+    var onDone = opts.onDone || function () {};
+    if (needle.length < 3) { onDone(0, 0); return Promise.resolve(); }
+    return loadManifest().then(function (m) {
+      var chunks = (m.chunks || []).slice();
+      if (!chunks.length) { onDone(0, 0); return; }
+      var total = chunks.length, done = 0, hits = 0;
+      var queue = chunks.slice();
+      function next() {
+        var c = queue.shift();
+        if (!c) return;
+        fetch("/data/t-index/" + c.f, { cache: "force-cache" })
+          .then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (videos) {
+            videos.forEach(function (v) {
+              var found = null;
+              for (var i = 0; i < v.s.length; i++) {
+                var seg = v.s[i];
+                var idx = norm(seg[1]).indexOf(needle);
+                if (idx > -1) { found = { t: seg[0], text: seg[1], idx: idx }; break; }
+              }
+              if (found) {
+                hits++;
+                onHit({ id: v.i, title: v.t, titleAr: v.ta, channel: v.c, duration: v.d, hit: found });
+              }
+            });
+          })
+          .catch(function () {})
+          .then(function () {
+            done++;
+            onDone(hits, done, total);
+            next();
+          });
+      }
+      for (var k = 0; k < Math.min(4, total); k++) next();
+    });
+  };
+
   var ICONS = {
     video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
     playlist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M17.5 12.5l4 2.5-4 2.5z"/></svg>',
@@ -313,9 +366,59 @@
         }).join("");
       });
     }
+    var tOut = document.getElementById("transcript-results");
+    var tCount = document.getElementById("transcript-count");
+    var tTimer;
+    function renderTranscripts() {
+      if (!tOut) return;
+      var q = input.value;
+      if (norm(q).trim().length < 3) { tOut.innerHTML = ""; if (tCount) tCount.textContent = ""; return; }
+      tOut.innerHTML = "";
+      if (tCount) tCount.textContent = "جارٍ البحث داخل التفريغات…";
+      DP.transcriptCoverage().then(function (n) {
+        if (!n && tCount) tCount.textContent = "لا توجد تفريغات مضافة بعد؛ البحث داخل الكلام سيعمل بمجرد إضافة التفريغات.";
+      });
+      var shown = 0;
+      DP.searchTranscripts(q, {
+        onHit: function (h) {
+          if (shown >= 12) return;
+          shown++;
+          var title = h.titleAr || h.title;
+          var seg = h.hit.text;
+          var start = Math.max(0, h.hit.idx - 30);
+          var snippet = (start > 0 ? "…" : "") + seg.slice(start, start + 110) + (seg.length > start + 110 ? "…" : "");
+          var row = document.createElement("a");
+          row.className = "row t-hit";
+          row.href = "/video/" + h.id + "/?t=" + h.hit.t;
+          row.innerHTML = '<span class="idx">' + DP.fmt(h.hit.t) + "</span>" +
+            '<span><span class="r-title">' + escHtml(title) + "</span>" +
+            '<span class="r-sub">' + escHtml(snippet) + "</span></span>" +
+            '<span class="r-end">' + escHtml(h.channel || "") + "</span>";
+          tOut.appendChild(row);
+        },
+        onDone: function (hits, done, total) {
+          if (!tCount) return;
+          if (done === total) {
+            tCount.textContent = hits ? hits + " فيديو فيه الكلمة داخل كلامه" : "لا نتائج داخل التفريغات.";
+          } else {
+            tCount.textContent = "جارٍ البحث داخل التفريغات… (" + done + "/" + total + ")";
+          }
+        }
+      });
+    }
+    function escHtml(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
     if (input) {
-      input.addEventListener("input", render);
+      input.addEventListener("input", function () {
+        render();
+        clearTimeout(tTimer);
+        tTimer = setTimeout(renderTranscripts, 350);
+      });
       render();
+      if (input.value) setTimeout(renderTranscripts, 200);
     }
     document.querySelectorAll("[data-filter]").forEach(function (b) {
       b.addEventListener("click", function () {

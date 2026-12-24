@@ -124,8 +124,19 @@ if (fs.existsSync(trDir)) {
     if (!rec) continue;
     try {
       const t = JSON.parse(fs.readFileSync(path.join(trDir, f), "utf8"));
-      const segs = (t.segments || []).map((s) => ({ t: Math.round(s.t || s.start || 0), text: String(s.text || "").trim() })).filter((s) => s.text);
-      if (segs.length) { rec.transcript = segs; transcriptCount++; }
+      const segs = (t.segments || [])
+        .map((s) => {
+          const start = Math.round((s.start != null ? s.start : s.t) || 0);
+          const end = Math.round(s.end != null ? s.end : (s.start != null ? s.start + (s.d || 0) : (s.t || 0) + (s.d || 0))) || start + 3;
+          return { start, end, text: String(s.text || "").replace(/\s+/g, " ").trim() };
+        })
+        .filter((s) => s.text);
+      if (segs.length) {
+        rec.transcript = segs;
+        rec.transcriptLang = t.lang || "";
+        rec.transcriptSource = t.source || "";
+        transcriptCount++;
+      }
     } catch (e) {
       console.warn("transcript parse failed:", f);
     }
@@ -494,6 +505,11 @@ const searchBody = `
   </div>
   <p class="small muted" id="search-count">اكتب كلمتين على الأقل للبحث.</p>
   <div class="rows" id="search-results" style="margin-top:12px"></div>
+  <section class="section" style="margin-top:32px">
+    <h2 class="section-title" style="font-size:20px">داخل كلام الفيديو</h2>
+    <p class="small muted" id="transcript-count" style="margin:6px 0 12px"></p>
+    <div class="rows" id="transcript-results"></div>
+  </section>
 </div>`;
 writePage("search/index.html", page({
   title: "البحث",
@@ -650,9 +666,10 @@ for (const v of allVideos) {
         </a>`).join("")}
       </div>
     </div>` : ""}
-    ${v.transcript && v.transcript.length ? `<div class="panel">
+    ${v.transcript && v.transcript.length ? `<div class="panel" id="transcript-panel" data-src="/data/transcripts/${v.id}.json">
       <h2>التفريغ</h2>
-      <div class="transcript" id="transcript-list"></div>
+      <label class="t-search"><input id="t-search" type="search" placeholder="ابحث داخل كلام الفيديو…" autocomplete="off"></label>
+      <div class="transcript" id="transcript-list"><p class="empty-note">جارٍ تحميل التفريغ…</p></div>
     </div>` : ""}
   </aside>
 </div>`;
@@ -668,6 +685,46 @@ for (const v of allVideos) {
   }));
 }
 
+/* ---------------- transcripts: files + chunked search index ---------------- */
+const tDirOut = path.join(DIST, "data/transcripts");
+fs.mkdirSync(tDirOut, { recursive: true });
+const withT = allVideos.filter((v) => v.transcript && v.transcript.length);
+for (const v of withT) {
+  fs.writeFileSync(path.join(tDirOut, v.id + ".json"), JSON.stringify({
+    videoId: v.id,
+    lang: v.transcriptLang || "",
+    source: v.transcriptSource || "",
+    segments: v.transcript.map((x) => ({ start: x.start, end: x.end, text: x.text }))
+  }));
+}
+const tIndexDir = path.join(DIST, "data/t-index");
+fs.mkdirSync(tIndexDir, { recursive: true });
+const T_PER_CHUNK = 25;
+const tFiles = [];
+for (let i = 0; i < withT.length; i += T_PER_CHUNK) {
+  const slice = withT.slice(i, i + T_PER_CHUNK);
+  const name = "t-" + String(tFiles.length).padStart(3, "0") + ".json";
+  const payload = slice.map((v) => ({
+    i: v.id,
+    t: v.title,
+    ta: v.titleAr || "",
+    c: v.channelAr || v.channel,
+    d: v.duration,
+    s: v.transcript.map((x) => [x.start, x.text])
+  }));
+  const body = JSON.stringify(payload);
+  fs.writeFileSync(path.join(tIndexDir, name), body);
+  tFiles.push({ f: name, n: slice.length, bytes: Buffer.byteLength(body) });
+}
+fs.writeFileSync(path.join(tIndexDir, "manifest.json"), JSON.stringify({
+  generated: searchIndexDate(),
+  videos: withT.length,
+  total: allVideos.length,
+  chunks: tFiles
+}));
+
+function searchIndexDate() { return new Date().toISOString().slice(0, 10); }
+
 /* ---------------- search index ---------------- */
 const searchIndex = {
   generated: new Date().toISOString().slice(0, 10),
@@ -682,7 +739,8 @@ const searchIndex = {
     d: v.duration,
     y: v.publishedAt ? String(v.publishedAt).slice(0, 4) : ""
   })),
-  transcripts: transcriptCount
+  transcripts: transcriptCount,
+  transcriptVideos: withT.length
 };
 fs.mkdirSync(path.join(DIST, "data"), { recursive: true });
 fs.writeFileSync(path.join(DIST, "data/search-index.json"), JSON.stringify(searchIndex));
