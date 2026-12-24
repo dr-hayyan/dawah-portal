@@ -382,8 +382,7 @@
             '<span class="r-ico">' + ICONS[r.type] + "</span>" +
             '<span><span class="r-title">' + title + "</span>" +
             (rawT && rawT !== title ? '<span class="alt">' + rawT + "</span>" : "") +
-            '<span class="r-meta">' + meta + "</span></span>" +
-            '<span class="r-meta">' + LABEL[r.type] + "</span></a>";
+            '<span class="r-meta">' + meta + "</span></span></a>";
         }).join("");
         results.classList.add("open");
       });
