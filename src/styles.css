@@ -229,7 +229,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* ---------- hero ---------- */
 .hero {
   position: relative;
-  overflow: hidden;
+  z-index: 5;              /* the search dropdown must paint above the sections below */
+  overflow: visible;       /* ...and must not be clipped by the hero box */
   border: 1px solid var(--line);
   border-radius: clamp(20px, 2.4vw, 30px);
   padding: clamp(26px, 4.4vw, 58px) clamp(20px, 4vw, 54px);
@@ -241,6 +242,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .hero::after {
   content: "";
   position: absolute; inset: 0;
+  border-radius: inherit;
   background-image: var(--ornament);
   background-size: 220px 220px;
   opacity: .5; pointer-events: none;
@@ -294,8 +296,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 
 /* instant results */
 .results {
-  position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 8px);
-  max-height: min(58vh, 460px); overflow: auto;
+  position: absolute; z-index: 60; inset-inline: 0; top: calc(100% + 8px);
+  max-height: min(58vh, 460px); overflow: auto; overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: 16px; box-shadow: var(--shadow);
   padding: 8px;
