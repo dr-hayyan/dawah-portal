@@ -791,3 +791,39 @@ dialog.sheet::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
   html { scroll-behavior: auto; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ---------- audio-only mode ---------- */
+.audio-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; margin-top: 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-l);
+  background: linear-gradient(150deg, var(--surface-2), var(--surface));
+}
+.audio-bar[hidden] { display: none; }
+.audio-bar .ab-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--brand) 55%, transparent); color: #dff5f1; }
+.audio-bar .ab-ico svg { width: 20px; height: 20px; }
+.audio-bar .ab-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 160px; }
+.audio-bar .ab-main b { font-size: 14px; color: var(--text-strong); }
+.audio-bar .ab-sub { font-size: 12.5px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audio-bar .ab-controls { display: flex; align-items: center; gap: 8px; }
+.ab-btn {
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text);
+  cursor: pointer;
+}
+.ab-btn svg { width: 19px; height: 19px; }
+.ab-btn:hover { border-color: var(--brand-3); color: var(--text-strong); }
+.ab-btn.ab-play { width: 48px; height: 48px; background: var(--accent); border-color: transparent; color: #04120f; }
+.ab-btn.ab-play svg { width: 22px; height: 22px; }
+.audio-bar .ab-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.audio-bar .ab-time b { color: var(--text-strong); }
+.audio-mode .player-wrap {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+  opacity: 0; pointer-events: none; margin: 0;
+}
+.audio-mode .player-placeholder { display: none !important; }
+@media (max-width: 480px) {
+  .audio-bar { gap: 10px; padding: 10px 12px; }
+  .audio-bar .ab-time { font-size: 12px; }
+  .audio-bar #ab-exit { width: 100%; justify-content: center; }
+}

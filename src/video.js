@@ -86,6 +86,18 @@
     go();
   };
   window.__dpNow = function () { return currentTime(); };
+  window.__dpPlay = function () {
+    if (!player) loadPlayer();
+    var go = function () {
+      if (player && player.playVideo) player.playVideo();
+      else setTimeout(go, 300);
+    };
+    go();
+  };
+  window.__dpPause = function () { if (player && player.pauseVideo) player.pauseVideo(); };
+  window.__dpPlaying = function () {
+    try { return !!(player && player.getPlayerState && player.getPlayerState() === 1); } catch (e) { return false; }
+  };
 
   function currentTime() {
     if (player && player.getCurrentTime) return player.getCurrentTime() || 0;
@@ -447,4 +459,54 @@
       }
     }
   }, 1200);
+})();
+
+/* ---------- audio-only mode (يُحفظ الاختيار، والموضع محفوظ أصلًا) ---------- */
+(function () {
+  var bar = document.getElementById("audio-bar");
+  var toggle = document.getElementById("audio-mode");
+  if (!bar || !toggle) return;
+  var playBtn = document.getElementById("ab-play");
+  var nowEl = document.getElementById("ab-now");
+  var PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  var PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>';
+
+  function fmt(s) {
+    s = Math.max(0, Math.round(s || 0));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+  }
+  function on() { return document.body.classList.contains("audio-mode"); }
+  function paint() {
+    bar.hidden = !on();
+    toggle.setAttribute("aria-pressed", on() ? "true" : "false");
+  }
+  function setMode(mode, autoplay) {
+    document.body.classList.toggle("audio-mode", mode);
+    try { localStorage.setItem("dp.audio", mode ? "1" : "0"); } catch (e) {}
+    paint();
+    if (mode && autoplay && window.__dpPlay) window.__dpPlay();
+  }
+  toggle.addEventListener("click", function () { setMode(!on(), true); });
+  var exit = document.getElementById("ab-exit");
+  if (exit) exit.addEventListener("click", function () { setMode(false, false); });
+
+  if (playBtn) playBtn.addEventListener("click", function () {
+    if (window.__dpPlaying && window.__dpPlaying()) { if (window.__dpPause) window.__dpPause(); }
+    else if (window.__dpPlay) window.__dpPlay();
+    setTimeout(tick, 300);
+  });
+  var back = document.getElementById("ab-back");
+  var fwd = document.getElementById("ab-fwd");
+  if (back) back.addEventListener("click", function () { if (window.__dpSeek) window.__dpSeek(Math.max(0, (window.__dpNow ? window.__dpNow() : 0) - 10)); });
+  if (fwd) fwd.addEventListener("click", function () { if (window.__dpSeek) window.__dpSeek((window.__dpNow ? window.__dpNow() : 0) + 10); });
+
+  function tick() {
+    if (!on()) return;
+    if (nowEl && window.__dpNow) nowEl.textContent = fmt(window.__dpNow());
+    if (playBtn) playBtn.innerHTML = (window.__dpPlaying && window.__dpPlaying()) ? PAUSE : PLAY;
+  }
+  setInterval(tick, 1000);
+  try { if (localStorage.getItem("dp.audio") === "1") setMode(true, false); } catch (e) {}
+  paint();
 })();

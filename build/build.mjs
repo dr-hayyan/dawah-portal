@@ -626,6 +626,17 @@ for (const v of allVideos) {
         <span class="small muted">المدة ${esc(fmtDur(v.duration))} · يُحمَّل مشغّل يوتيوب عند الضغط فقط</span>
       </div>
     </div>
+    <div class="audio-bar" id="audio-bar" hidden>
+      <span class="ab-ico">${ICON.headphones}</span>
+      <span class="ab-main"><b>تشغيل صوتي</b><span class="ab-sub">${esc(v.title.slice(0, 60))}</span></span>
+      <span class="ab-controls">
+        <button class="ab-btn" id="ab-back" type="button" aria-label="رجوع ١٠ ثوان">${ICON.back10}</button>
+        <button class="ab-btn ab-play" id="ab-play" type="button" aria-label="تشغيل">${ICON.play}</button>
+        <button class="ab-btn" id="ab-fwd" type="button" aria-label="تقدّم ١٠ ثوان">${ICON.fwd10}</button>
+      </span>
+      <span class="ab-time"><b id="ab-now">0:00</b> / <span id="ab-dur">${esc(fmtDur(v.duration))}</span></span>
+      <button class="btn ghost" id="ab-exit" type="button">رجوع للفيديو</button>
+    </div>
     <div class="video-head">
       <h1>${esc(v.title)}</h1>
       ${v.titleAr && v.titleAr !== v.title ? `<p class="alt" style="font-size:15px">${esc(v.titleAr)}</p>` : ""}
@@ -635,6 +646,7 @@ for (const v of allVideos) {
         <button class="btn" id="watch-toggle" type="button" aria-pressed="false">${ICON.check}<span>تحديد كمكتمل</span></button>
         <button class="btn" type="button" data-mark="video:${v.id}" data-mark-field="b" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false">${ICON.bookmark}<span>حفظ</span></button>
         <button class="btn" type="button" data-mark="video:${v.id}" data-mark-field="f" data-mark-title="${esc(v.titleAr || v.title)}" data-mark-channel="${esc(v.channelAr || v.channel)}" aria-pressed="false">${ICON.heart}<span>مفضلة</span></button>
+        <button class="btn" id="audio-mode" type="button" aria-pressed="false">${ICON.headphones}<span>تشغيل كصوت</span></button>
         <button class="btn" id="share-here" type="button">${ICON.share} شارك من هنا</button>
         <button class="btn" id="copy-link" type="button">${ICON.copy} نسخ الرابط</button>
         <a class="btn" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">${ICON.external} مشاهدة على يوتيوب</a>
