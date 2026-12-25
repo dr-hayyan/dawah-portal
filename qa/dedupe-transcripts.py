@@ -17,11 +17,17 @@ for f in files:
     removed = 0
     for s in segs[1:]:
         prev = out[-1]
-        if (s.get("text") or "").strip() and s["text"].strip() == (prev.get("text") or "").strip():
+        txt = (s.get("text") or "").strip()
+        # بج النافذة الأولى: مقطع طويل (جملة كاملة) متكرر حرفيًا ورا نفسه.
+        # التكرار الطبيعي في الكلام مقاطعه قصيرة — بنسيبه.
+        if len(txt) >= 40 and txt == (prev.get("text") or "").strip():
             prev["end"] = max(prev.get("end") or 0, s.get("end") or 0)
             removed += 1
             continue
         out.append(s)
+    if removed and removed > max(3, len(segs) * 0.03):
+        print(f"  ⚠ {os.path.basename(f)}: تكرار كتير ({removed} من {len(segs)}) — محتاج مراجعة بشرية، سيبت الملف زي ما هو")
+        continue
     if removed:
         changed.append((os.path.basename(f), len(segs), len(out), removed))
         if not dry:
