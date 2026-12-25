@@ -788,6 +788,11 @@ fs.writeFileSync(path.join(DIST, "data/transcripts-index.json"), JSON.stringify(
   note: "يُبنى تلقائيًا من data/transcripts/*.json — اتركه فارغًا حتى تتوفر التفريغات",
   segments: []
 }));
+// الفيديوهات المرفوضة نهائيًا (403) — تتعرض من غير تفريغ وممنوع إعادة المحاولة عليها
+const REJ_FILE = path.join(ROOT, "data/rejected_transcripts.json");
+if (fs.existsSync(REJ_FILE)) {
+  fs.writeFileSync(path.join(DIST, "data/rejected-transcripts.json"), fs.readFileSync(REJ_FILE));
+}
 
 /* ---------------- 404, robots, sitemap ---------------- */
 writePage("404.html", page({
