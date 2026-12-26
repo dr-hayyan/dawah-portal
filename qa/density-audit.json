@@ -1,0 +1,391 @@
+{
+ "rule": "مقطع > ٤٥ ثانية وكثافته < ٠.٦ كلمة/ثانية أو نصه < ١٠ كلمات",
+ "count": 25,
+ "files": [
+  {
+   "id": "-ZFmH51bg5s",
+   "title": "الحلقة الخامس عشر|| الإسلام وسيف التسامح",
+   "gaps": [
+    {
+     "start": 1313,
+     "dur": 47,
+     "words": 11
+    }
+   ],
+   "gap_seconds": 47,
+   "segments": 177
+  },
+  {
+   "id": "4UgvweiWAV8",
+   "title": "التوريث الدعوي - تأصيلاً وتطبيقاً - د. جمال يوسف الهميلي - الحلقة 1",
+   "gaps": [
+    {
+     "start": 761,
+     "dur": 145,
+     "words": 6
+    }
+   ],
+   "gap_seconds": 145,
+   "segments": 276
+  },
+  {
+   "id": "5rGJRMnM-gg",
+   "title": "الحوار في القرآن الكريم للدكتور فواز الحنين",
+   "gaps": [
+    {
+     "start": 2123,
+     "dur": 55,
+     "words": 16
+    }
+   ],
+   "gap_seconds": 55,
+   "segments": 388
+  },
+  {
+   "id": "5wasZVzrSbA",
+   "title": "فضل الدعوة إلى الله للشيخ محمد الجبيلي",
+   "gaps": [
+    {
+     "start": 60,
+     "dur": 413,
+     "words": 19
+    },
+    {
+     "start": 3488,
+     "dur": 299,
+     "words": 18
+    }
+   ],
+   "gap_seconds": 712,
+   "segments": 359
+  },
+  {
+   "id": "9QVrpBqSswQ",
+   "title": "المحاضرة الثالثة في دورة: الحاجة إلى الدين بين الفطرة والإلحاد",
+   "gaps": [
+    {
+     "start": 757,
+     "dur": 173,
+     "words": 8
+    }
+   ],
+   "gap_seconds": 173,
+   "segments": 297
+  },
+  {
+   "id": "AOv6p4QSrkg",
+   "title": "مهارات كسب القلوب وبناء الجسور للمعرف بالإسلام/ الجزء الثاني",
+   "gaps": [
+    {
+     "start": 1787,
+     "dur": 74,
+     "words": 12
+    }
+   ],
+   "gap_seconds": 74,
+   "segments": 181
+  },
+  {
+   "id": "Bvg8bxADRA0",
+   "title": "الحلقة السابعة||لماذا ترك المسيحيون دينهم وصاروا مسلمين!؟",
+   "gaps": [
+    {
+     "start": 902,
+     "dur": 75,
+     "words": 23
+    },
+    {
+     "start": 977,
+     "dur": 81,
+     "words": 36
+    },
+    {
+     "start": 1058,
+     "dur": 70,
+     "words": 14
+    },
+    {
+     "start": 1128,
+     "dur": 81,
+     "words": 31
+    },
+    {
+     "start": 1209,
+     "dur": 78,
+     "words": 23
+    },
+    {
+     "start": 1287,
+     "dur": 67,
+     "words": 12
+    },
+    {
+     "start": 1354,
+     "dur": 72,
+     "words": 20
+    },
+    {
+     "start": 1426,
+     "dur": 81,
+     "words": 45
+    }
+   ],
+   "gap_seconds": 605,
+   "segments": 81
+  },
+  {
+   "id": "D3l6XlWPfZA",
+   "title": "مهارات كسب القلوب وبناء الجسور للمعرف بالإسلام/ الجزء الأول",
+   "gaps": [
+    {
+     "start": 1444,
+     "dur": 263,
+     "words": 65
+    }
+   ],
+   "gap_seconds": 263,
+   "segments": 101
+  },
+  {
+   "id": "JftScy0B8wY",
+   "title": "فضل الدعوة الى الله وثمارها الجزء الثالث",
+   "gaps": [
+    {
+     "start": 1944,
+     "dur": 46,
+     "words": 24
+    }
+   ],
+   "gap_seconds": 46,
+   "segments": 251
+  },
+  {
+   "id": "JgC-1Ahw5lA",
+   "title": "مذكرات داعية مع الشيخ عبدالرحيم مكارثي 03",
+   "gaps": [
+    {
+     "start": 1469,
+     "dur": 63,
+     "words": 12
+    }
+   ],
+   "gap_seconds": 63,
+   "segments": 365
+  },
+  {
+   "id": "QF12Xeh5t3I",
+   "title": "الحلقة الخامسة||هل اُكره الناس على الدخول في الإسلام!؟",
+   "gaps": [
+    {
+     "start": 877,
+     "dur": 461,
+     "words": 30
+    }
+   ],
+   "gap_seconds": 461,
+   "segments": 60
+  },
+  {
+   "id": "QIG7XRdVDVk",
+   "title": "(7) GORAP دورة مهارات التعريف بالإسلام بأسلوب",
+   "gaps": [
+    {
+     "start": 817,
+     "dur": 394,
+     "words": 22
+    }
+   ],
+   "gap_seconds": 394,
+   "segments": 67
+  },
+  {
+   "id": "XmFdY3MTbOA",
+   "title": "فضل الدعوة الى الله وثمارها الجزء الأول - جوتيار بامرني",
+   "gaps": [
+    {
+     "start": 311,
+     "dur": 52,
+     "words": 12
+    },
+    {
+     "start": 1746,
+     "dur": 74,
+     "words": 17
+    }
+   ],
+   "gap_seconds": 126,
+   "segments": 205
+  },
+  {
+   "id": "YqCmA8QARqM",
+   "title": "طريقة الحوار مع غير المسلمين على تيك توك من البداية للنهاية حتى نطق الشهادة بفضل الله",
+   "gaps": [
+    {
+     "start": 638,
+     "dur": 203,
+     "words": 13
+    }
+   ],
+   "gap_seconds": 203,
+   "segments": 389
+  },
+  {
+   "id": "_56MvIqm6Ec",
+   "title": "منهجية الحوار مع النصارى - الشيخ ماجد الرسي / الحلقة التاسعة",
+   "gaps": [
+    {
+     "start": 946,
+     "dur": 274,
+     "words": 7
+    }
+   ],
+   "gap_seconds": 274,
+   "segments": 127
+  },
+  {
+   "id": "bDSif9fr998",
+   "title": "المهارات الأساسية للمعرف بالإسلام للشيخ عبد الله فواز العنزي",
+   "gaps": [
+    {
+     "start": 245,
+     "dur": 191,
+     "words": 25
+    },
+    {
+     "start": 712,
+     "dur": 160,
+     "words": 13
+    },
+    {
+     "start": 3784,
+     "dur": 141,
+     "words": 1
+    }
+   ],
+   "gap_seconds": 492,
+   "segments": 607
+  },
+  {
+   "id": "blthcMxmo6k",
+   "title": "أسس الدعوة الى الله عز وجل",
+   "gaps": [
+    {
+     "start": 573,
+     "dur": 294,
+     "words": 4
+    }
+   ],
+   "gap_seconds": 294,
+   "segments": 583
+  },
+  {
+   "id": "j0TChcsfCgY",
+   "title": "قصص الدعاة في التاريخ الإسلامي",
+   "gaps": [
+    {
+     "start": 623,
+     "dur": 257,
+     "words": 3
+    },
+    {
+     "start": 3366,
+     "dur": 156,
+     "words": 18
+    }
+   ],
+   "gap_seconds": 413,
+   "segments": 552
+  },
+  {
+   "id": "jk6IL_xr2es",
+   "title": "الاسلام والعلم ونظرية التطور - الدرس/6",
+   "gaps": [
+    {
+     "start": 270,
+     "dur": 67,
+     "words": 8
+    }
+   ],
+   "gap_seconds": 67,
+   "segments": 83
+  },
+  {
+   "id": "jtdsoUstNCo",
+   "title": "فضل الدعوة الى الله وثمارها الجزء الثاني",
+   "gaps": [
+    {
+     "start": 1682,
+     "dur": 49,
+     "words": 10
+    }
+   ],
+   "gap_seconds": 49,
+   "segments": 198
+  },
+  {
+   "id": "nhjBSbKv3jg",
+   "title": "الحكمة في الدعوة إلى الله للشيخ محمد باعفيف",
+   "gaps": [
+    {
+     "start": 1047,
+     "dur": 246,
+     "words": 8
+    }
+   ],
+   "gap_seconds": 246,
+   "segments": 661
+  },
+  {
+   "id": "odLyrtpUQNs",
+   "title": "التعامل مع الشكوك والشبهات - الدرس/13",
+   "gaps": [
+    {
+     "start": 175,
+     "dur": 51,
+     "words": 6
+    }
+   ],
+   "gap_seconds": 51,
+   "segments": 59
+  },
+  {
+   "id": "wjctcfTBgpY",
+   "title": "الإسلام في عيونهم | الحلقة الخامسة | مع فضيلة الشيخ الدكتور منقذ السقار المتخصص في مقارنة الأديان",
+   "gaps": [
+    {
+     "start": 190,
+     "dur": 81,
+     "words": 20
+    }
+   ],
+   "gap_seconds": 81,
+   "segments": 86
+  },
+  {
+   "id": "yU3EMv69ChA",
+   "title": "الداعية وتفاعله الإيجابي مع المتغيرات المعاصرة",
+   "gaps": [
+    {
+     "start": 1303,
+     "dur": 58,
+     "words": 14
+    }
+   ],
+   "gap_seconds": 58,
+   "segments": 551
+  },
+  {
+   "id": "zolcLuHiahQ",
+   "title": "التوريث الدعوي - تأصيلاً وتطبيقاً - د. جمال يوسف الهميلي - الحلقة 6",
+   "gaps": [
+    {
+     "start": 1484,
+     "dur": 172,
+     "words": 1
+    }
+   ],
+   "gap_seconds": 172,
+   "segments": 412
+  }
+ ]
+}
