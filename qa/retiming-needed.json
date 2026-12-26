@@ -1,66 +1,7 @@
 {
  "note": "مؤجلين بأمر المنسق: يرجعوا لوكيل التفريغ لإعادة التوقيت (مش قص ولا تمديد). عند وصول الدفعة المعادة: اتركّب فقط لو كل تفريغ بيخلص قبل مدة الفيديو. التغطية تفضل 330 لحد ما يوصلوا.",
+ "rule": "reject if transcript_end > video_duration",
  "videos": [
-  {
-   "id": "43R7XTLL84g",
-   "duration": 1609,
-   "end": 1828,
-   "over_seconds": 219,
-   "over_pct": 13.6,
-   "segments_after_end": 37,
-   "words_after_end": 369,
-   "total_words": 3454
-  },
-  {
-   "id": "4UgvweiWAV8",
-   "duration": 1813,
-   "end": 1878,
-   "over_seconds": 65,
-   "over_pct": 3.6,
-   "segments_after_end": 11,
-   "words_after_end": 95,
-   "total_words": 2706
-  },
-  {
-   "id": "Bvg8bxADRA0",
-   "duration": 1543,
-   "end": 2855,
-   "over_seconds": 1312,
-   "over_pct": 85.0,
-   "segments_after_end": 13,
-   "words_after_end": 957,
-   "total_words": 2512
-  },
-  {
-   "id": "DkNpuPgpU7M",
-   "duration": 1753,
-   "end": 1883,
-   "over_seconds": 130,
-   "over_pct": 7.4,
-   "segments_after_end": 9,
-   "words_after_end": 296,
-   "total_words": 3576
-  },
-  {
-   "id": "MEovPxAnO5U",
-   "duration": 1708,
-   "end": 1800,
-   "over_seconds": 92,
-   "over_pct": 5.4,
-   "segments_after_end": 28,
-   "words_after_end": 174,
-   "total_words": 3340
-  },
-  {
-   "id": "VY_HbrZVZSw",
-   "duration": 1882,
-   "end": 1995,
-   "over_seconds": 113,
-   "over_pct": 6.0,
-   "segments_after_end": 14,
-   "words_after_end": 144,
-   "total_words": 3739
-  },
   {
    "id": "WmTWPVtulpA",
    "duration": 1532,
@@ -69,38 +10,8 @@
    "over_pct": 10.9,
    "segments_after_end": 0,
    "words_after_end": 0,
-   "total_words": 2137
-  },
-  {
-   "id": "Wxsielr9ekU",
-   "duration": 1884,
-   "end": 2045,
-   "over_seconds": 161,
-   "over_pct": 8.5,
-   "segments_after_end": 18,
-   "words_after_end": 240,
-   "total_words": 3899
-  },
-  {
-   "id": "gNQfgumAY68",
-   "duration": 1786,
-   "end": 1939,
-   "over_seconds": 153,
-   "over_pct": 8.6,
-   "segments_after_end": 12,
-   "words_after_end": 234,
-   "total_words": 2758
-  },
-  {
-   "id": "uzZh-QrMmiY",
-   "duration": 1528,
-   "end": 1652,
-   "over_seconds": 124,
-   "over_pct": 8.1,
-   "segments_after_end": 22,
-   "words_after_end": 309,
-   "total_words": 3397
+   "total_words": 2137,
+   "note": "النسخة المعادة لسه ناقصة: النص الحقيقي بيقف عند 874ث من 1532، والباقي مقطع فاضي «فالمهم». محتاج إعادة من الصفر."
   }
- ],
- "rule": "reject if transcript_end > video_duration"
+ ]
 }
