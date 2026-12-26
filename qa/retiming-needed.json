@@ -1,51 +1,5 @@
 {
- "note": "دفعتين ٢٦ ديسمبر: ملفات محتاجة إعادة حقيقية من الصفر (تكرار نصي أو فقرة فاضية جوه الفيديو). النسخ الحالية على الموقع سايبها زي ما هي.",
+ "note": "كل المتأجلين اتركبوا (٢٦ ديسمبر) — الـ٩ المعادين عدّوا الفحص.",
  "rule": "reject if repetition>5% or a segment >90s with <0.6 words/sec",
- "videos": [
-  {
-   "id": "RhlKkEAm83c",
-   "reason": "فقرة فاضية عند الثانية 1272",
-   "source": "r12"
-  },
-  {
-   "id": "nRHjn2Jvai8",
-   "reason": "فقرة فاضية عند الثانية 169",
-   "source": "r12"
-  },
-  {
-   "id": "uNCG8E1ea8s",
-   "reason": "فقرة فاضية عند الثانية 1063",
-   "source": "r12"
-  },
-  {
-   "id": "4jCKaCM4R1I",
-   "reason": "تكرار نصي 18.0%",
-   "source": "s19"
-  },
-  {
-   "id": "9bmiRNEHdNc",
-   "reason": "تكرار نصي 7.3%",
-   "source": "s19"
-  },
-  {
-   "id": "CB6HyMX4yCY",
-   "reason": "فقرة فاضية عند الثانية 1096",
-   "source": "s19"
-  },
-  {
-   "id": "jPYukyuRtF0",
-   "reason": "تكرار نصي 16.9%",
-   "source": "s19"
-  },
-  {
-   "id": "pNZu045FBNs",
-   "reason": "فقرة فاضية عند الثانية 836",
-   "source": "s19"
-  },
-  {
-   "id": "sKBq0IvTDdU",
-   "reason": "فقرة فاضية عند الثانية 400",
-   "source": "s19"
-  }
- ]
+ "videos": []
 }
