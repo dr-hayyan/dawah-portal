@@ -788,6 +788,24 @@ fs.writeFileSync(path.join(DIST, "data/transcripts-index.json"), JSON.stringify(
   note: "يُبنى تلقائيًا من data/transcripts/*.json — اتركه فارغًا حتى تتوفر التفريغات",
   segments: []
 }));
+// فهرس التفريغات المنشور من مانيفست وكيل التفريغ
+const MAN_FILE = path.join(ROOT, "data/transcripts-manifest.csv");
+if (fs.existsSync(MAN_FILE)) {
+  const lines = fs.readFileSync(MAN_FILE, "utf8").trim().split(/\r?\n/);
+  const head = lines[0].split(",").map((x) => x.replace(/^"|"$/g, ""));
+  const rows = lines.slice(1).map((l) => {
+    const cells = []; let cur = "", q = false;
+    for (const ch of l) {
+      if (ch === '"') { q = !q; continue; }
+      if (ch === "," && !q) { cells.push(cur); cur = ""; continue; }
+      cur += ch;
+    }
+    cells.push(cur);
+    const o = {}; head.forEach((h, i) => { o[h] = cells[i] || ""; }); return o;
+  });
+  fs.writeFileSync(path.join(DIST, "data/transcripts-manifest.json"), JSON.stringify({ count: rows.length, videos: rows }));
+}
+
 // الفيديوهات المرفوضة نهائيًا (403) — تتعرض من غير تفريغ وممنوع إعادة المحاولة عليها
 const REJ_FILE = path.join(ROOT, "data/rejected_transcripts.json");
 if (fs.existsSync(REJ_FILE)) {
