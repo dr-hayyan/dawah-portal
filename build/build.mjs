@@ -737,25 +737,47 @@ for (const v of withT) {
 }
 const tIndexDir = path.join(DIST, "data/t-index");
 fs.mkdirSync(tIndexDir, { recursive: true });
-const T_PER_CHUNK = 25;
+/* نص البحث: مُطبَّع وقت البناء (بلا تشكيل، أ/إ/آ→ا، ى→ي، ة→ه) حتى يبحث المتصفح
+   في نص جاهز بدل ما يطبّع 155 ألف مقطع مع كل ضغطة مفتاح. الحجم مستهدف ~1.5MB للملف. */
+const AR_MARKS = /[\u064B-\u0652\u0670\u0640]/g;
+function normAr(s) {
+  return String(s || "")
+    .replace(AR_MARKS, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/ة/g, "ه")
+    .toLowerCase();
+}
+const T_CHUNK_BYTES = 650000;
 const tFiles = [];
-for (let i = 0; i < withT.length; i += T_PER_CHUNK) {
-  const slice = withT.slice(i, i + T_PER_CHUNK);
+let tCur = [], tBytes = 0;
+function flushT() {
+  if (!tCur.length) return;
   const name = "t-" + String(tFiles.length).padStart(3, "0") + ".json";
-  const payload = slice.map((v) => ({
+  const body = JSON.stringify(tCur);
+  fs.writeFileSync(path.join(tIndexDir, name), body);
+  tFiles.push({ f: name, n: tCur.length, bytes: Buffer.byteLength(body), h: crypto.createHash("sha1").update(body).digest("hex").slice(0, 10) });
+  tCur = []; tBytes = 0;
+}
+for (const v of withT) {
+  const rec = {
     i: v.id,
     t: v.title,
     ta: v.titleAr || "",
     c: v.channelAr || v.channel,
     d: v.duration,
-    s: v.transcript.map((x) => [x.start, x.text])
-  }));
-  const body = JSON.stringify(payload);
-  fs.writeFileSync(path.join(tIndexDir, name), body);
-  tFiles.push({ f: name, n: slice.length, bytes: Buffer.byteLength(body), h: crypto.createHash("sha1").update(body).digest("hex").slice(0, 10) });
+    s: v.transcript.map((x) => [Math.round(x.start), normAr(x.text)])
+  };
+  const size = JSON.stringify(rec).length + 1;
+  if (tBytes + size > T_CHUNK_BYTES && tCur.length) flushT();
+  tCur.push(rec); tBytes += size;
 }
+flushT();
 fs.writeFileSync(path.join(tIndexDir, "manifest.json"), JSON.stringify({
   generated: searchIndexDate(),
+  fmt: "norm-v1",
   videos: withT.length,
   total: allVideos.length,
   chunks: tFiles
