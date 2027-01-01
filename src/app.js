@@ -299,9 +299,10 @@
   }
   DP.transcriptCoverage = function () { return loadManifest().then(function (m) { return m.videos || 0; }); };
 
-  var corpus = null, corpusPromise = null, corpusProgress = null;
-  function loadCorpus(onProgress) {
+  var corpus = null, corpusPromise = null, corpusProgress = null, corpusPartialCb = null;
+  function loadCorpus(onProgress, onPartial) {
     if (onProgress) corpusProgress = onProgress;
+    if (onPartial) corpusPartialCb = onPartial;
     if (corpus) { if (onProgress) onProgress(1, 1); return Promise.resolve(corpus); }
     if (corpusPromise) return corpusPromise;
     corpusPromise = loadManifest().then(function (m) {
@@ -312,6 +313,7 @@
         function finish() {
           active--; done++;
           if (corpusProgress) corpusProgress(done, total);
+          if (corpusPartialCb && done < total) corpusPartialCb(out, done, total);
           if (done >= total) { corpus = out; resolve(out); return; }
           pump();
         }
@@ -383,50 +385,66 @@
     var onHit = opts.onHit || function () {};
     var onDone = opts.onDone || function () {};
     if (norm(q).trim().length < 3 || !toks.length) { onDone(0, "all", toks, toks.length); return Promise.resolve([]); }
-    return loadCorpus(opts.onProgress).then(function (list) {
-      var need = toks.length, mode = "all", picked = [];
-      var df = [];
-      for (var k0 = 0; k0 < toks.length; k0++) df.push(0);
-      for (var i = 0; i < list.length; i++) {
-        var v = list[i], x = videoText(v), hit = 0;
-        for (var k = 0; k < toks.length; k++) {
-          if (x.indexOf(toks[k]) > -1) { hit++; df[k]++; }
-        }
-        if (hit === toks.length) picked.push({ v: v, hit: hit });
-      }
-      var w = [], rk = 0;
-      for (var k1 = 0; k1 < toks.length; k1++) {
-        w.push(Math.log((list.length + 1) / (df[k1] + 0.5)) + 0.15);
-        if (w[k1] > w[rk]) rk = k1;
-      }
-      if (!picked.length && toks.length > 1) {
-        need = Math.max(1, Math.ceil(toks.length * 0.6));
-        mode = "partial";
-        for (var j = 0; j < list.length; j++) {
-          var v2 = list[j], x2 = videoText(v2), h2 = 0;
-          for (var k2 = 0; k2 < toks.length; k2++) if (x2.indexOf(toks[k2]) > -1) h2++;
-          if (h2 >= need) picked.push({ v: v2, hit: h2 });
-        }
-      }
-      var res = [];
-      for (var m = 0; m < picked.length; m++) {
-        var seg = bestSegment(picked[m].v, toks, w, rk);
-        if (!seg) continue;
-        res.push({
-          id: picked[m].v.i, title: picked[m].v.t, titleAr: picked[m].v.ta,
-          channel: picked[m].v.c, duration: picked[m].v.d,
-          hit: { t: seg.t, text: seg.text, density: seg.hit, occ: seg.occ, score: seg.score, focus: seg.focus, ftok: seg.ftok, matched: picked[m].hit }
-        });
-      }
-      res.sort(function (a, b) {
-        return (b.hit.score - a.hit.score) || (b.hit.density - a.hit.density) ||
-          (b.hit.occ - a.hit.occ) || (a.hit.t - b.hit.t);
-      });
+    var lastPartial = 0;
+    var partialCb = opts.onPartial ? function (arr, done, total) {
+      var now = Date.now();
+      if (now - lastPartial < 300) return;
+      lastPartial = now;
+      opts.onPartial(scan(arr, toks), done, total);
+    } : null;
+    return loadCorpus(opts.onProgress, partialCb).then(function (list) {
+      var res = scan(list, toks);
+      if (opts.onStart) opts.onStart();
       for (var r = 0; r < res.length; r++) onHit(res[r]);
-      onDone(res.length, mode, toks, need);
+      onDone(res.length, res.mode, toks, res.need);
       return res;
     });
   };
+
+  /* المسح نفسه: كل الكلمات (AND) وإلا ٦٠٪ منها، مرتب بالكثافة */
+  function scan(list, toks) {
+    var need = toks.length, mode = "all", picked = [];
+    var df = [];
+    for (var k0 = 0; k0 < toks.length; k0++) df.push(0);
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i], x = videoText(v), hit = 0;
+      for (var k = 0; k < toks.length; k++) {
+        if (x.indexOf(toks[k]) > -1) { hit++; df[k]++; }
+      }
+      if (hit === toks.length) picked.push({ v: v, hit: hit });
+    }
+    var w = [], rk = 0;
+    for (var k1 = 0; k1 < toks.length; k1++) {
+      w.push(Math.log((list.length + 1) / (df[k1] + 0.5)) + 0.15);
+      if (w[k1] > w[rk]) rk = k1;
+    }
+    if (!picked.length && toks.length > 1) {
+      need = Math.max(1, Math.ceil(toks.length * 0.6));
+      mode = "partial";
+      for (var j = 0; j < list.length; j++) {
+        var v2 = list[j], x2 = videoText(v2), h2 = 0;
+        for (var k2 = 0; k2 < toks.length; k2++) if (x2.indexOf(toks[k2]) > -1) h2++;
+        if (h2 >= need) picked.push({ v: v2, hit: h2 });
+      }
+    }
+    var res = [];
+    for (var m = 0; m < picked.length; m++) {
+      var seg = bestSegment(picked[m].v, toks, w, rk);
+      if (!seg) continue;
+      res.push({
+        id: picked[m].v.i, title: picked[m].v.t, titleAr: picked[m].v.ta,
+        channel: picked[m].v.c, duration: picked[m].v.d,
+        hit: { t: seg.t, text: seg.text, density: seg.hit, occ: seg.occ, score: seg.score, focus: seg.focus, ftok: seg.ftok, matched: picked[m].hit }
+      });
+    }
+    res.sort(function (a, b) {
+      return (b.hit.score - a.hit.score) || (b.hit.density - a.hit.density) ||
+        (b.hit.occ - a.hit.occ) || (a.hit.t - b.hit.t);
+    });
+    res.mode = mode;
+    res.need = need;
+    return res;
+  }
 
   /* النص الأصلي للمقطع من ملف التفريغ المنشور — العرض دايمًا من الأصل، والتطبيع للبحث بس */
   var rawCache = {};
@@ -713,7 +731,7 @@
 
     /* speech matches found in transcripts: one entry per video, keyed by id */
     var speech = {};
-    var tTimer, tSeq = 0, lastPaint = 0;
+    var tTimer, tSeq = 0, lastPaint = 0, searchFinal = false;
 
     function speechList() {
       return Object.keys(speech).map(function (k) { return speech[k]; });
@@ -874,7 +892,7 @@
     /* الصفوف اللي بتوصل للشاشة بعد أول ٢٠: نجيب نصها الأصلي وقت ما تظهر */
     var rawObs = null;
     function watchRows() {
-      if (!("IntersectionObserver" in window) || !out) return;
+      if (!("IntersectionObserver" in window) || !out || !searchFinal) return;
       if (!rawObs) {
         rawObs = new IntersectionObserver(function (entries) {
           entries.forEach(function (en) {
@@ -901,16 +919,49 @@
       }
     }
 
+    /* تحويل نتايج البحث لسجلات العرض */
+    function applyHits(list) {
+      speech = {};
+      for (var i = 0; i < list.length; i++) {
+        var h = list[i];
+        speech[h.id] = {
+          id: h.id, t: h.hit.t, text: h.hit.text,
+          density: h.hit.density || 0, score: h.hit.score || 0, focus: h.hit.focus || 0,
+          ftok: h.hit.ftok || "", n: h.hit.occ || 1,
+          item: { i: h.id, t: h.title, o: h.titleAr, c: h.channel, d: h.duration, h: 0 }
+        };
+      }
+    }
+
     function runTranscripts(q) {
       if (!tCount) return;
       if (norm(q).trim().length < 3) { tCount.textContent = ""; return; }
       var seq = ++tSeq;
+      searchFinal = false;
       tCount.textContent = "جارٍ تجهيز كلام الفيديو للبحث…";
       DP.searchTranscripts(q, {
         onProgress: function (done, total) {
           if (seq !== tSeq || done >= total) return;
-          tCount.textContent = "جارٍ تجهيز كلام الفيديو للبحث… " + Math.round((done / total) * 100) + "٪";
+          if (searchFinal) return;
+          var pct = Math.round((done / total) * 100), seen = speechList().length;
+          tCount.textContent = seen
+            ? "النتايج لسه بتتجمع… " + pct + "٪ — " + seen + " فيديو لحد الآن، والعدد النهائي هيظهر لما يخلص التحميل."
+            : "جارٍ تجهيز كلام الفيديو للبحث… " + pct + "٪";
         },
+        /* نتايج مبدئية من أول دفعة شانكات، والباقي بيكمل في الخلفية */
+        onPartial: function (list, done, total) {
+          if (seq !== tSeq) return;
+          var pct = Math.round((done / total) * 100);
+          applyHits(list);
+          if (list.length) {
+            tCount.textContent = "النتايج لسه بتتجمع… " + pct + "٪ — " + list.length +
+              " فيديو لحد الآن، والعدد النهائي هيظهر لما يخلص التحميل.";
+          } else {
+            tCount.textContent = "جارٍ تجهيز كلام الفيديو للبحث… " + pct + "٪";
+          }
+          render();
+        },
+        onStart: function () { speech = {}; },
         onHit: function (h) {
           if (seq !== tSeq) return;
           speech[h.id] = {
@@ -922,6 +973,7 @@
         },
         onDone: function (n, mode, toks, need) {
           if (seq !== tSeq) return;
+          searchFinal = true;
           if (!n) { tCount.textContent = "لا نتائج داخل كلام الفيديو."; render(); return; }
           if (mode === "partial") {
             tCount.textContent = "مفيش فيديو فيه كل الكلمات — دي " + n + " نتيجة فيها " + need +
