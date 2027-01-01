@@ -5,3 +5,5 @@ dist/
 .deploy/
 incoming/transcripts/*.json
 incoming/transcripts/*.vtt
+
+qms-*.mjs
