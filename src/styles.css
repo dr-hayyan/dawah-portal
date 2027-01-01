@@ -645,6 +645,7 @@ mark.hl {
 .r-snip { display: block; margin-top: 4px; font-size: 13px; line-height: 1.7; color: var(--muted); }
 .r-snip::before { content: "«"; }
 .r-snip::after { content: "»"; }
+.snip-temp { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; line-height: 1.5; color: var(--muted); border: 1px solid rgba(255,255,255,.14); vertical-align: middle; }
 .t-chip {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 9px; border-radius: 999px;

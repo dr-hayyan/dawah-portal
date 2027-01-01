@@ -365,13 +365,13 @@
       if (!hit) continue;
       if (!best || score > best.score + 1e-9 ||
           (Math.abs(score - best.score) < 1e-9 && (hit > best.hit || (hit === best.hit && occ > best.occ)))) {
-        var focus = -1, fw = -1;
+        var focus = -1, fw = -1, ftok = toks[0];
         for (var f = 0; f < toks.length; f++) {
           if (w[f] <= fw) continue;
           var fp = t.indexOf(toks[f]);
-          if (fp > -1) { fw = w[f]; focus = fp; }
+          if (fp > -1) { fw = w[f]; focus = fp; ftok = toks[f]; }
         }
-        best = { hit: hit, occ: occ, score: score, t: seg[0], text: t, focus: focus < 0 ? 0 : focus };
+        best = { hit: hit, occ: occ, score: score, t: seg[0], text: t, focus: focus < 0 ? 0 : focus, ftok: ftok };
       }
     }
     return best;
@@ -415,7 +415,7 @@
         res.push({
           id: picked[m].v.i, title: picked[m].v.t, titleAr: picked[m].v.ta,
           channel: picked[m].v.c, duration: picked[m].v.d,
-          hit: { t: seg.t, text: seg.text, density: seg.hit, occ: seg.occ, score: seg.score, focus: seg.focus, matched: picked[m].hit }
+          hit: { t: seg.t, text: seg.text, density: seg.hit, occ: seg.occ, score: seg.score, focus: seg.focus, ftok: seg.ftok, matched: picked[m].hit }
         });
       }
       res.sort(function (a, b) {
@@ -425,6 +425,29 @@
       for (var r = 0; r < res.length; r++) onHit(res[r]);
       onDone(res.length, mode, toks, need);
       return res;
+    });
+  };
+
+  /* النص الأصلي للمقطع من ملف التفريغ المنشور — العرض دايمًا من الأصل، والتطبيع للبحث بس */
+  var rawCache = {};
+  DP.fetchRawTranscript = function (id) {
+    if (!rawCache[id]) {
+      rawCache[id] = fetch("/data/transcripts/" + id + ".json?v=" + BUILD, { cache: "force-cache" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+    }
+    return rawCache[id];
+  };
+  DP.rawSegment = function (id, t) {
+    return DP.fetchRawTranscript(id).then(function (d) {
+      var segs = d && d.segments;
+      if (!segs || !segs.length) return null;
+      var best = null, bestD = 1e9;
+      for (var i = 0; i < segs.length; i++) {
+        var dd = Math.abs(Math.round(segs[i].start) - t);
+        if (dd < bestD) { bestD = dd; best = segs[i]; }
+      }
+      return best && bestD <= 2 ? best.text : null;
     });
   };
 
@@ -695,6 +718,29 @@
     function speechList() {
       return Object.keys(speech).map(function (k) { return speech[k]; });
     }
+    /* سنِبت من النص الأصلي: نقطع حوالين الكلمة المركّز عليها من غير أي تطبيع */
+    function rawSnippet(text, q, tok) {
+      var toks = tokenize(q);
+      var flat = "", map = [], i, k, ch, n;
+      for (i = 0; i < text.length; i++) {
+        ch = text.charAt(i); n = norm(ch);
+        if (!n) continue;
+        for (k = 0; k < n.length; k++) { flat += n.charAt(k); map.push(i); }
+      }
+      var at = tok ? flat.indexOf(tok) : -1;
+      if (at < 0) {
+        for (var t = 0; t < toks.length; t++) {
+          var p = flat.indexOf(toks[t]);
+          if (p > -1) { at = p; break; }
+        }
+      }
+      if (at < 0) at = 0;
+      var rawAt = map[at] != null ? map[at] : 0;
+      var start = Math.max(0, rawAt - 70);
+      var piece = text.slice(start, start + 230);
+      return (start > 0 ? "…" : "") + piece + (text.length > start + 230 ? "…" : "");
+    }
+
     function snippet(text, q, focus) {
       var n = norm(text), toks = tokenize(q), at = -1;
       if (typeof focus === "number" && focus >= 0) at = focus;
@@ -759,11 +805,19 @@
         ? '<span class="r-end"><span class="t-chip">' + CLOCK_ICON + DP.fmt(Math.floor(r.speech.t)) + "</span></span>"
         : '<span class="r-end">' + LABEL[r.type] + "</span>";
 
-      return '<a class="row' + (r.speech ? " t-hit" : "") + '" href="' + href + '">' + lead +
+      return '<a class="row' + (r.speech ? " t-hit" : "") + '"' +
+        (r.speech ? ' data-vid="' + escHtml(r.speech.id) + '" data-t="' + Math.floor(r.speech.t) + '"' +
+          (r.speech.raw ? ' data-raw="1"' : "") : "") +
+        ' href="' + href + '">' + lead +
         '<span class="r-main"><span class="r-title">' + markWords(title, input.value) + "</span>" +
         (orig ? '<span class="alt">' + escHtml(orig) + "</span>" : "") +
         '<span class="r-sub">' + escHtml(bits.join(" · ")) + "</span>" +
-        (r.speech ? '<span class="r-snip">' + markWords(snippet(r.speech.text, input.value, r.speech.focus), input.value) + "</span>" : "") +
+        (r.speech ? '<span class="r-snip">' +
+          (r.speech.raw
+            ? markWords(rawSnippet(r.speech.raw, input.value, r.speech.ftok), input.value)
+            : markWords(snippet(r.speech.text, input.value, r.speech.focus), input.value) +
+              '<span class="snip-temp" title="بيتحمّل النص الأصلي">نص مؤقت</span>') +
+          "</span>" : "") +
         "</span>" + end + "</a>";
     }
 
@@ -787,8 +841,64 @@
           ? (list.length > shown.length ? "أول " + shown.length + " نتيجة من " + list.length : list.length + " نتيجة")
           : "لا نتائج مطابقة.";
         out.innerHTML = shown.map(rowHtml).join("");
+        watchRows();
         syncUrl(q);
       });
+    }
+
+    /* أول ٢٠ نتيجة: نجيب النص الأصلي للمقطع من ملف التفريغ ونعرضه بدل المطبّع */
+    function hydrate(seq) {
+      var top = speechList()
+        .sort(function (x, y) { return (y.score - x.score) || (x.t - y.t); })
+        .slice(0, 20);
+      var i = 0, active = 0, pending = 0;
+      function pump() {
+        while (active < 4 && i < top.length) {
+          var rec = top[i++]; active++;
+          (function (r) {
+            DP.rawSegment(r.id, r.t).then(function (txt) {
+              active--;
+              if (seq === tSeq && txt) { r.raw = txt; pending++; }
+              pump();
+            });
+          })(rec);
+        }
+        if (i >= top.length && active === 0 && pending) {
+          pending = 0;
+          if (seq === tSeq) render();
+        }
+      }
+      pump();
+    }
+
+    /* الصفوف اللي بتوصل للشاشة بعد أول ٢٠: نجيب نصها الأصلي وقت ما تظهر */
+    var rawObs = null;
+    function watchRows() {
+      if (!("IntersectionObserver" in window) || !out) return;
+      if (!rawObs) {
+        rawObs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            if (!en.isIntersecting) return;
+            var el = en.target;
+            rawObs.unobserve(el);
+            if (el.getAttribute("data-raw") === "1") return;
+            var id = el.getAttribute("data-vid"), t = Number(el.getAttribute("data-t") || 0);
+            var rec = speech[id];
+            if (!rec || rec.raw) return;
+            DP.rawSegment(id, t).then(function (txt) {
+              if (!txt || !rec) return;
+              rec.raw = txt;
+              el.setAttribute("data-raw", "1");
+              var snip = el.querySelector(".r-snip");
+              if (snip) snip.innerHTML = markWords(rawSnippet(txt, input.value, rec.ftok), input.value);
+            });
+          });
+        }, { rootMargin: "400px" });
+      }
+      var rows = out.querySelectorAll(".row.t-hit");
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute("data-raw") !== "1") rawObs.observe(rows[i]);
+      }
     }
 
     function runTranscripts(q) {
@@ -805,7 +915,8 @@
           if (seq !== tSeq) return;
           speech[h.id] = {
             id: h.id, t: h.hit.t, text: h.hit.text,
-            density: h.hit.density || 0, score: h.hit.score || 0, focus: h.hit.focus || 0, n: h.hit.occ || 1,
+            density: h.hit.density || 0, score: h.hit.score || 0, focus: h.hit.focus || 0,
+            ftok: h.hit.ftok || "", n: h.hit.occ || 1,
             item: { i: h.id, t: h.title, o: h.titleAr, c: h.channel, d: h.duration, h: 0 }
           };
         },
@@ -819,6 +930,7 @@
             tCount.textContent = n + " فيديو وردت فيه كل الكلمات داخل الكلام — مرتبة بكثافة الكلمات في المقطع، واضغط الوقت للانتقال.";
           }
           render();
+          hydrate(seq);
         }
       });
     }
